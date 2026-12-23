@@ -6,3 +6,5 @@ flutter create --platforms=web,android,macos,windows --project-name gestion_cent
 PY=python3
 command -v python3 > /dev/null 2>&1 || PY=python
 "$PY" tool/reglages.py
+flutter pub get > /dev/null
+dart run flutter_launcher_icons > /dev/null && echo "Icônes générées."

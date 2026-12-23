@@ -195,3 +195,112 @@ class DocumentsPdf {
     ));
   }
 }
+
+/// Listes imprimables (groupes, feuille d'appel).
+class ListesPdf {
+  static const _encre = PdfColor.fromInt(0xFF1F3B57);
+  static const _gris = PdfColor.fromInt(0xFF7B8796);
+
+  static String _tel(Inscription i) {
+    final l = <String>[];
+    for (final (n, t) in [('mere_nom', 'mere_tel'), ('pere_nom', 'pere_tel')]) {
+      final tel = texte(i.data[t]).trim();
+      if (tel.isNotEmpty) l.add('${texte(i.data[n]).split(' ').first} $tel');
+    }
+    return l.join('\n');
+  }
+
+  static String _sante(Inscription i) {
+    final l = <String>[];
+    if (i.data['allergies'] == 'Oui') l.add('Allergie : ${texte(i.data['allergies_details'])}');
+    if (i.data['traitement'] == 'Oui') l.add('Traitement : ${texte(i.data['traitement_details'])}');
+    if (i.data['antecedents'] == 'Oui') l.add('Antécédents : ${texte(i.data['antecedents_details'])}');
+    return l.join('\n');
+  }
+
+  /// Fiche d'un groupe : enfants, santé, contacts, autorisations.
+  static Future<Uint8List> listeGroupe({
+    required String titre,
+    required String sousTitre,
+    required List<Inscription> enfants,
+  }) async {
+    final doc = pw.Document(theme: await DocumentsPdf._themePolice());
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4.landscape,
+      margin: const pw.EdgeInsets.all(28),
+      header: (_) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Expanded(child: pw.Text(titre, style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold, color: _encre))),
+          pw.Text(sousTitre, style: const pw.TextStyle(color: _gris, fontSize: 10)),
+        ]),
+      ),
+      footer: (c) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text('Document confidentiel — page ${c.pageNumber}/${c.pagesCount}', style: const pw.TextStyle(fontSize: 8, color: _gris)),
+      ),
+      build: (_) => [
+        pw.TableHelper.fromTextArray(
+          headers: ['Enfant', 'Âge', 'Santé / à surveiller', 'Parents', 'Urgence', 'Part seul', 'Repas', 'Photos'],
+          data: [
+            for (final i in enfants)
+              [
+                i.enfantNom,
+                i.ageTexte,
+                _sante(i),
+                _tel(i),
+                [texte(i.data['urgence_nom']), texte(i.data['urgence_tel'])].where((s) => s.trim().isNotEmpty).join('\n'),
+                i.partSeul ? 'Oui' : 'NON',
+                i.data['mange_sur_place'] == 'Oui' ? 'Oui' : 'Non',
+                texte(i.data['droit_image']).toLowerCase().contains('refuse') ? 'NON' : 'Oui',
+              ],
+          ],
+          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white, fontSize: 9),
+          headerDecoration: const pw.BoxDecoration(color: _encre),
+          cellStyle: const pw.TextStyle(fontSize: 8.5),
+          columnWidths: {
+            0: const pw.FlexColumnWidth(2.2), 1: const pw.FlexColumnWidth(.8), 2: const pw.FlexColumnWidth(3),
+            3: const pw.FlexColumnWidth(2.4), 4: const pw.FlexColumnWidth(2.2), 5: const pw.FlexColumnWidth(.9),
+            6: const pw.FlexColumnWidth(.8), 7: const pw.FlexColumnWidth(.8),
+          },
+          border: pw.TableBorder.all(color: PdfColors.grey400, width: .5),
+          cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          oddRowDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF7F4EE)),
+        ),
+      ],
+    ));
+    return doc.save();
+  }
+
+  /// Feuille d'appel papier : une ligne par enfant, une case par jour.
+  static Future<Uint8List> feuilleAppel({
+    required String titre,
+    required List<DateTime> jours,
+    required List<Inscription> enfants,
+  }) async {
+    final doc = pw.Document(theme: await DocumentsPdf._themePolice());
+    final f = DateFormat('EEE d', 'fr_FR');
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4.landscape,
+      margin: const pw.EdgeInsets.all(28),
+      header: (_) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.Text(titre, style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold, color: _encre)),
+      ),
+      build: (_) => [
+        pw.TableHelper.fromTextArray(
+          headers: ['Enfant', for (final j in jours) f.format(j), 'Remarques'],
+          data: [for (final i in enfants) [i.enfantNom + (i.alerteSante ? '  ⚠' : ''), for (final _ in jours) '', '']],
+          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white, fontSize: 9),
+          headerDecoration: const pw.BoxDecoration(color: _encre),
+          cellStyle: const pw.TextStyle(fontSize: 9.5),
+          cellHeight: 20,
+          columnWidths: {0: const pw.FlexColumnWidth(3), for (var k = 1; k <= jours.length; k++) k: const pw.FlexColumnWidth(1), jours.length + 1: const pw.FlexColumnWidth(2.5)},
+          border: pw.TableBorder.all(color: PdfColors.grey500, width: .6),
+          cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        ),
+      ],
+    ));
+    return doc.save();
+  }
+}

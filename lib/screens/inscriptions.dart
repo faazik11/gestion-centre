@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../services/donnees.dart';
 import '../widgets/commun.dart';
+import '../services/exports.dart';
 import 'fiche.dart';
 
 class EcranInscriptions extends StatefulWidget {
@@ -67,6 +68,28 @@ class _EcranInscriptionsState extends State<EcranInscriptions> {
       ],
       stat('${l.where((i) => i.alerteSante).length}', 'Santé ⚠️', Couleurs.corail),
     ]);
+  }
+
+  void _copier(List<Inscription> liste) {
+    final champs = d.etapes.expand((e) => e.champs).where((c) => !['file', 'signature', 'info', 'consent'].contains(c.type)).toList();
+    copierTableau(
+      context,
+      ['Session', 'Inscrit le', 'Statut', 'Groupe', 'Montant dû', 'Reste à payer', 'E-mail', for (final c in champs) c.label],
+      [
+        for (final i in liste)
+          [
+            i.session,
+            dateHeure(i.creeLe),
+            statutsInscription[i.statut] ?? i.statut,
+            d.groupeDe(i)?.nom ?? '',
+            euros(d.du(i)),
+            euros(d.reste(i)),
+            i.email,
+            for (final c in champs) texte(i.data[c.id]) + (texte(i.data['${c.id}_autre']).isEmpty ? '' : ' (${texte(i.data['${c.id}_autre'])})'),
+          ],
+      ],
+      quoi: 'Tableau des inscriptions',
+    );
   }
 
   Widget _filtres() {
@@ -149,10 +172,16 @@ class _EcranInscriptionsState extends State<EcranInscriptions> {
               children: [
                 _stats(),
                 const SizedBox(height: 12),
-                TextField(
-                  decoration: const InputDecoration(hintText: 'Rechercher (nom, téléphone, école…)', prefixIcon: Icon(Icons.search), isDense: true),
-                  onChanged: (v) => setState(() => _recherche = v),
-                ),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      decoration: const InputDecoration(hintText: 'Rechercher (nom, téléphone…)', prefixIcon: Icon(Icons.search), isDense: true),
+                      onChanged: (v) => setState(() => _recherche = v),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.outlined(tooltip: 'Copier le tableau (pour Excel / Google Sheets)', icon: const Icon(Icons.table_view), onPressed: () => _copier(liste)),
+                ]),
                 const SizedBox(height: 10),
                 _filtres(),
                 const SizedBox(height: 10),

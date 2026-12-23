@@ -4,6 +4,7 @@ import '../services/api.dart';
 import '../services/donnees.dart';
 import '../widgets/commun.dart';
 import 'appel.dart';
+import 'contacts.dart';
 import 'equipe.dart';
 import 'groupes.dart';
 import 'inscriptions.dart';
@@ -37,6 +38,7 @@ class _AccueilState extends State<Accueil> {
         _Section('Planning', Icons.calendar_month_outlined, Icons.calendar_month, (d) => EcranPlanning(donnees: d)),
         _Section('Groupes', Icons.diversity_3_outlined, Icons.diversity_3, (d) => EcranGroupes(donnees: d)),
         if (_d.estAdmin) _Section('Paiements', Icons.euro_outlined, Icons.euro, (d) => EcranPaiements(donnees: d)),
+        if (_d.estAdmin) _Section('Parents', Icons.mail_outline, Icons.mail, (d) => EcranContacts(donnees: d)),
         if (_d.estAdmin) _Section('Équipe', Icons.groups_outlined, Icons.groups, (d) => EcranEquipe(donnees: d)),
         if (_d.estAdmin) _Section('Réglages', Icons.settings_outlined, Icons.settings, (d) => EcranSessions(donnees: d)),
       ];

@@ -5,6 +5,7 @@ import '../models.dart';
 import '../services/api.dart';
 import '../services/documents_pdf.dart';
 import '../services/donnees.dart';
+import '../services/exports.dart';
 import '../widgets/commun.dart';
 
 /// Suivi des paiements de la session (responsables).
@@ -72,10 +73,31 @@ class _EcranPaiementsState extends State<EcranPaiements> {
                 stat(euros(attendu), 'Total attendu', Couleurs.encre),
               ]),
               const SizedBox(height: 12),
-              TextField(
-                decoration: const InputDecoration(hintText: 'Rechercher un enfant', prefixIcon: Icon(Icons.search), isDense: true),
-                onChanged: (v) => setState(() => _recherche = v),
-              ),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    decoration: const InputDecoration(hintText: 'Rechercher un enfant', prefixIcon: Icon(Icons.search), isDense: true),
+                    onChanged: (v) => setState(() => _recherche = v),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.outlined(
+                  tooltip: 'Copier le tableau (pour Excel / Google Sheets)',
+                  icon: const Icon(Icons.table_view),
+                  onPressed: () => copierTableau(
+                    context,
+                    ['Enfant', 'Session', 'Montant dû', 'Reçu', 'Reste', 'Détail des paiements'],
+                    [
+                      for (final i in liste)
+                        [
+                          i.enfantNom, i.session, euros(d.du(i)), euros(d.recu(i)), euros(d.reste(i)),
+                          d.paiementsDe(i).map((p) => '${DateFormat('dd/MM/yyyy').format(p.date)} ${moyensPaiement[p.moyen]} ${euros(p.montant)}').join(' ; '),
+                        ],
+                    ],
+                    quoi: 'Tableau des paiements',
+                  ),
+                ),
+              ]),
               const SizedBox(height: 10),
               Wrap(spacing: 6, children: [
                 for (final e in {'impayes': 'Reste à payer', 'soldes': 'Soldés', 'tous': 'Tous'}.entries)

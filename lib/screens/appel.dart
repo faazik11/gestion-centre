@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../services/api.dart';
+import '../services/documents_pdf.dart';
 import '../services/donnees.dart';
+import '../services/exports.dart';
 import '../widgets/commun.dart';
 import 'fiche.dart';
 import 'groupes.dart' show couleurDe;
@@ -180,6 +182,22 @@ class _EcranAppelState extends State<EcranAppel> {
                     child: Text(jourLong(jour)[0].toUpperCase() + jourLong(jour).substring(1),
                         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
                   ),
+                  IconButton(
+                    tooltip: 'Feuille d\'appel papier',
+                    icon: const Icon(Icons.print_outlined),
+                    onPressed: () {
+                      String? nomGroupe;
+                      for (final g in d.groupesSession) {
+                        if (g.id == _groupe) nomGroupe = g.nom;
+                      }
+                      final titre = 'Feuille d\'appel · ${s.nom}${nomGroupe == null ? '' : ' · $nomGroupe'}';
+                      final enfants = d.inscriptionsSession
+                          .where((i) => i.statut != 'refuse' && (_groupe == null || d.affectations[i.id] == _groupe))
+                          .toList()
+                        ..sort((a, b) => a.enfantNom.toLowerCase().compareTo(b.enfantNom.toLowerCase()));
+                      DocumentsPdf.apercu(context, titre, 'Feuille-appel.pdf', () => ListesPdf.feuilleAppel(titre: titre, jours: s.jours, enfants: enfants));
+                    },
+                  ),
                   TextButton.icon(onPressed: () => _recap(s), icon: const Icon(Icons.table_chart_outlined), label: const Text('Récap')),
                 ]),
                 const SizedBox(height: 8),
@@ -316,6 +334,32 @@ class _DialogueRecap extends StatelessWidget {
             },
           ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer'))],
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.table_view),
+            label: const Text('Copier pour Excel'),
+            onPressed: () async {
+              final pres = await Api.presencesEntre(session.debut, session.fin);
+              final parCle = {for (final p in pres) '${p.inscriptionId}|${jourIso(p.jour)}': p};
+              final jours = session.jours;
+              if (!context.mounted) return;
+              copierTableau(
+                context,
+                ['Enfant', for (final j in jours) jourCourt(j), 'Jours de présence'],
+                [
+                  for (final e in enfants)
+                    [
+                      e.enfantNom,
+                      for (final j in jours)
+                        switch (parCle['${e.id}|${jourIso(j)}']?.statut) { 'present' => 'Présent', 'absent' => 'Absent', 'excuse' => 'Excusé', _ => '' },
+                      '${jours.where((j) => parCle['${e.id}|${jourIso(j)}']?.statut == 'present').length}',
+                    ],
+                ],
+                quoi: 'Récap des présences',
+              );
+            },
+          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer')),
+        ],
       );
 }

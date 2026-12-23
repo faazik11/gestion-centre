@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../services/api.dart';
+import '../services/documents_pdf.dart';
 import '../services/donnees.dart';
 import '../widgets/commun.dart';
 
@@ -88,6 +89,18 @@ class _EcranGroupesState extends State<EcranGroupes> {
     await _deplacer(inscriptions, choix == '__aucun__' ? null : choix);
   }
 
+  void _imprimer(Groupe? g, {bool tous = false}) {
+    final enfants = tous ? _enfants : _enfantsDu(g?.id);
+    final titre = tous ? 'Tous les enfants · ${d.sessionChoisie}' : g == null ? 'Enfants non répartis' : 'Groupe ${g.nom}';
+    final sousTitre = [
+      if (!tous && g != null && g.animateurs.isNotEmpty) 'Animateurs : ${g.animateurs.map(d.nomMembre).join(', ')}',
+      '${enfants.length} enfant(s)',
+      d.sessionChoisie ?? '',
+    ].where((x) => x.isNotEmpty).join('  ·  ');
+    DocumentsPdf.apercu(context, titre, 'Liste-${titre.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.pdf',
+        () => ListesPdf.listeGroupe(titre: titre, sousTitre: sousTitre, enfants: enfants));
+  }
+
   Future<void> _editerGroupe([Groupe? g]) async {
     final r = await showDialog<bool>(context: context, builder: (_) => _DialogueGroupe(donnees: d, groupe: g));
     if (r == true) d.groupesModifies();
@@ -154,6 +167,7 @@ class _EcranGroupesState extends State<EcranGroupes> {
               child: Text(g?.nom ?? 'Non répartis', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
             ),
             Pastille('${enfants.length}', fond: couleur.withValues(alpha: .15), couleur: Couleurs.encre),
+            if (enfants.isNotEmpty) IconButton(tooltip: 'Liste imprimable', icon: const Icon(Icons.print_outlined, size: 20), onPressed: () => _imprimer(g)),
             if (g != null && d.estAdmin) IconButton(tooltip: 'Modifier le groupe', icon: const Icon(Icons.edit_outlined, size: 20), onPressed: () => _editerGroupe(g)),
           ]),
         ),
@@ -218,6 +232,7 @@ class _EcranGroupesState extends State<EcranGroupes> {
                     Expanded(
                       child: Text('Groupes · ${d.sessionChoisie}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
                     ),
+                    IconButton(tooltip: 'Liste imprimable de tous les enfants', icon: const Icon(Icons.print_outlined), onPressed: () => _imprimer(null, tous: true)),
                     if (d.estAdmin) FilledButton.icon(onPressed: () => _editerGroupe(), icon: const Icon(Icons.add), label: const Text('Nouveau groupe')),
                   ]),
                   const SizedBox(height: 4),
