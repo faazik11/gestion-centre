@@ -134,7 +134,7 @@ class _EcranAppelState extends State<EcranAppel> {
                 const Spacer(),
                 if (!parti)
                   OutlinedButton.icon(
-                    onPressed: () => _depart(i, p!),
+                    onPressed: () => _depart(i, p),
                     icon: const Icon(Icons.logout, size: 16),
                     label: const Text('Départ'),
                     style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
@@ -142,8 +142,8 @@ class _EcranAppelState extends State<EcranAppel> {
                 else
                   Flexible(
                     child: InkWell(
-                      onLongPress: () => _annulerDepart(p!),
-                      child: Text('Parti à ${heureCourte(p!.depart)} · ${p.recuperePar}',
+                      onLongPress: () => _annulerDepart(p),
+                      child: Text('Parti à ${heureCourte(p.depart)} · ${p.recuperePar}',
                           textAlign: TextAlign.right,
                           style: const TextStyle(color: Couleurs.menthe, fontWeight: FontWeight.w800, fontSize: 13)),
                     ),
