@@ -1,0 +1,222 @@
+import 'package:intl/intl.dart';
+
+typedef Json = Map<String, dynamic>;
+
+String texte(dynamic v) {
+  if (v == null) return '';
+  if (v is List) return v.join(', ');
+  if (v == true) return 'Oui';
+  if (v == false) return 'Non';
+  return v.toString();
+}
+
+// ---------------------------------------------------------------- Inscription
+class Inscription {
+  final String id;
+  final DateTime creeLe;
+  final String session;
+  final String enfantNom;
+  final String email;
+  String statut; // en_attente | valide | refuse
+  bool paye;
+  String note;
+  final Json data;
+  final Map<String, String> fichiers;
+
+  Inscription({
+    required this.id,
+    required this.creeLe,
+    required this.session,
+    required this.enfantNom,
+    required this.email,
+    required this.statut,
+    required this.paye,
+    required this.note,
+    required this.data,
+    required this.fichiers,
+  });
+
+  factory Inscription.fromJson(Json j) => Inscription(
+        id: j['id'] as String,
+        creeLe: DateTime.parse(j['created_at'] as String).toLocal(),
+        session: (j['session'] ?? '') as String,
+        enfantNom: (j['enfant_nom'] ?? '') as String,
+        email: (j['email'] ?? '') as String,
+        statut: (j['statut'] ?? 'en_attente') as String,
+        paye: j['paye'] == true,
+        note: (j['note'] ?? '') as String,
+        data: Map<String, dynamic>.from((j['data'] ?? const {}) as Map),
+        fichiers: ((j['fichiers'] ?? const {}) as Map).map((k, v) => MapEntry(k.toString(), v.toString())),
+      );
+
+  DateTime? get naissance => DateTime.tryParse(texte(data['enfant_naissance']));
+
+  int? get age {
+    final n = naissance;
+    if (n == null) return null;
+    final a = DateTime.now();
+    var x = a.year - n.year;
+    if (a.month < n.month || (a.month == n.month && a.day < n.day)) x--;
+    return x;
+  }
+
+  String get ageTexte => age == null ? '' : '$age ans';
+
+  bool get alerteSante =>
+      data['allergies'] == 'Oui' || data['traitement'] == 'Oui' || data['antecedents'] == 'Oui';
+
+  /// L'enfant peut-il partir seul ?
+  bool get partSeul => data['part_seul'] == 'Oui';
+
+  /// Personnes pouvant venir chercher l'enfant (parents + personnes autorisées).
+  List<String> get personnesAutorisees {
+    final l = <String>[];
+    for (final k in ['pere_nom', 'mere_nom']) {
+      final v = texte(data[k]).trim();
+      if (v.isNotEmpty) l.add(v);
+    }
+    for (final ligne in texte(data['personnes_autorisees']).split(RegExp(r'[\n;]'))) {
+      final v = ligne.trim();
+      if (v.isNotEmpty) l.add(v);
+    }
+    return l;
+  }
+
+  String get telephonePrincipal {
+    for (final k in ['mere_tel', 'pere_tel', 'urgence_tel']) {
+      final v = texte(data[k]).trim();
+      if (v.isNotEmpty) return v;
+    }
+    return '';
+  }
+}
+
+const statutsInscription = {
+  'en_attente': 'En attente',
+  'valide': 'Validé',
+  'refuse': 'Refusé',
+};
+
+// ---------------------------------------------------------------- Session
+class SessionCentre {
+  final String nom;
+  final DateTime debut;
+  final DateTime fin;
+  final double tarif;
+
+  SessionCentre({required this.nom, required this.debut, required this.fin, required this.tarif});
+
+  factory SessionCentre.fromJson(Json j) => SessionCentre(
+        nom: j['nom'] as String,
+        debut: DateTime.parse(j['debut'] as String),
+        fin: DateTime.parse(j['fin'] as String),
+        tarif: (j['tarif'] as num?)?.toDouble() ?? 0,
+      );
+
+  List<DateTime> get jours {
+    final l = <DateTime>[];
+    for (var d = debut; !d.isAfter(fin); d = d.add(const Duration(days: 1))) {
+      l.add(DateTime(d.year, d.month, d.day));
+    }
+    return l;
+  }
+}
+
+// ---------------------------------------------------------------- Présence
+class Presence {
+  final String inscriptionId;
+  final DateTime jour;
+  String statut; // present | absent | excuse
+  String? arrivee; // HH:MM:SS
+  String? depart;
+  String recuperePar;
+  String note;
+
+  Presence({
+    required this.inscriptionId,
+    required this.jour,
+    required this.statut,
+    this.arrivee,
+    this.depart,
+    this.recuperePar = '',
+    this.note = '',
+  });
+
+  factory Presence.fromJson(Json j) => Presence(
+        inscriptionId: j['inscription_id'] as String,
+        jour: DateTime.parse(j['jour'] as String),
+        statut: j['statut'] as String,
+        arrivee: j['arrivee'] as String?,
+        depart: j['depart'] as String?,
+        recuperePar: (j['recupere_par'] ?? '') as String,
+        note: (j['note'] ?? '') as String,
+      );
+
+  Json toJson() => {
+        'inscription_id': inscriptionId,
+        'jour': jourIso(jour),
+        'statut': statut,
+        'arrivee': arrivee,
+        'depart': depart,
+        'recupere_par': recuperePar,
+        'note': note,
+      };
+}
+
+// ---------------------------------------------------------------- Équipe
+class Membre {
+  final String userId;
+  String nom;
+  final String email;
+  String role; // admin | animateur
+  bool actif;
+
+  Membre({required this.userId, required this.nom, required this.email, required this.role, required this.actif});
+
+  factory Membre.fromJson(Json j) => Membre(
+        userId: j['user_id'] as String,
+        nom: (j['nom'] ?? '') as String,
+        email: (j['email'] ?? '') as String,
+        role: (j['role'] ?? 'animateur') as String,
+        actif: j['actif'] != false,
+      );
+}
+
+const rolesLibelles = {'admin': 'Admin', 'animateur': 'Animateur'};
+
+// ---------------------------------------------------------------- Formulaire (libellés des questions)
+class Champ {
+  final String id;
+  final String label;
+  final String type;
+  Champ(this.id, this.label, this.type);
+}
+
+class Etape {
+  final String titre;
+  final List<Champ> champs;
+  Etape(this.titre, this.champs);
+}
+
+List<Etape> etapesDepuisFormulaire(Json? f) {
+  final etapes = <Etape>[];
+  final liste = (f?['etapes'] as List?) ?? const [];
+  for (final e in liste) {
+    final m = Map<String, dynamic>.from(e as Map);
+    final champs = <Champ>[];
+    for (final c in (m['champs'] as List? ?? const [])) {
+      final cm = Map<String, dynamic>.from(c as Map);
+      champs.add(Champ(cm['id'].toString(), (cm['label'] ?? cm['texte'] ?? cm['id']).toString(), (cm['type'] ?? 'text').toString()));
+    }
+    etapes.add(Etape((m['titre'] ?? '').toString(), champs));
+  }
+  return etapes;
+}
+
+// ---------------------------------------------------------------- Dates
+String jourIso(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
+String jourLong(DateTime d) => DateFormat('EEEE d MMMM', 'fr_FR').format(d);
+String jourCourt(DateTime d) => DateFormat('EEE d', 'fr_FR').format(d);
+String dateHeure(DateTime d) => DateFormat('dd/MM/yyyy HH:mm', 'fr_FR').format(d);
+String heureMaintenant() => DateFormat('HH:mm:ss').format(DateTime.now());
+String heureCourte(String? t) => (t == null || t.length < 5) ? '' : t.substring(0, 5).replaceFirst(':', 'h');

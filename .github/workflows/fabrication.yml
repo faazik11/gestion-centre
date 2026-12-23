@@ -1,0 +1,111 @@
+name: Fabrication du logiciel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fabrication
+  cancel-in-progress: true
+
+jobs:
+  verification:
+    name: Vérification du code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash tool/preparer_plateformes.sh
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  android:
+    name: Android (.apk)
+    needs: verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash tool/preparer_plateformes.sh
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk Centre-de-Loisirs-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: Centre-de-Loisirs-Android.apk }
+
+  windows:
+    name: Windows (.exe)
+    needs: verification
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash tool/preparer_plateformes.sh
+      - run: flutter build windows --release
+      - shell: pwsh
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath Centre-de-Loisirs-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: Centre-de-Loisirs-Windows.zip }
+
+  macos:
+    name: Mac (.app)
+    needs: verification
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash tool/preparer_plateformes.sh
+      - run: flutter build macos --release
+      - run: ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/Centre de Loisirs.app" Centre-de-Loisirs-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: Centre-de-Loisirs-Mac.zip }
+
+  web:
+    name: Version web (iPhone)
+    needs: verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash tool/preparer_plateformes.sh
+      - run: flutter build web --release --base-href /gestion-centre/
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: build/web
+          publish_branch: gh-pages
+          force_orphan: true
+
+  publication:
+    name: Publication des téléchargements
+    needs: [android, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: telechargements, merge-multiple: true }
+      - id: date
+        run: echo "jour=$(TZ=Europe/Paris date '+%d/%m/%Y à %Hh%M')" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derniere-version
+          name: "Dernière version (${{ steps.date.outputs.jour }})"
+          make_latest: true
+          body: |
+            **Télécharge la version de ton appareil :**
+            - 🍎 **Mac** : `Centre-de-Loisirs-Mac.zip` → décompresse, glisse « Centre de Loisirs » dans Applications. Au premier lancement : Réglages système → Confidentialité et sécurité → « Ouvrir quand même ».
+            - 🪟 **Windows** : `Centre-de-Loisirs-Windows.zip` → décompresse le dossier, lance `gestion_centre.exe`. Si Windows affiche « PC protégé » : Informations complémentaires → Exécuter quand même.
+            - 🤖 **Android** : `Centre-de-Loisirs-Android.apk` → ouvre le fichier sur le téléphone et autorise l'installation.
+            - 📱 **iPhone** : ouvre https://faazik11.github.io/gestion-centre/ dans Safari → Partager → « Sur l'écran d'accueil ».
+          files: telechargements/*
