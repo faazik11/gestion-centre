@@ -5,6 +5,7 @@ import '../services/donnees.dart';
 import '../widgets/commun.dart';
 import 'appel.dart';
 import 'equipe.dart';
+import 'groupes.dart';
 import 'inscriptions.dart';
 import 'sessions.dart';
 
@@ -30,6 +31,7 @@ class _AccueilState extends State<Accueil> {
   List<_Section> get _sections => [
         _Section('Inscriptions', Icons.assignment_outlined, Icons.assignment, (d) => EcranInscriptions(donnees: d)),
         _Section('Appel', Icons.how_to_reg_outlined, Icons.how_to_reg, (d) => EcranAppel(donnees: d)),
+        _Section('Groupes', Icons.diversity_3_outlined, Icons.diversity_3, (d) => EcranGroupes(donnees: d)),
         if (_d.estAdmin) _Section('Équipe', Icons.groups_outlined, Icons.groups, (d) => EcranEquipe(donnees: d)),
         if (_d.estAdmin) _Section('Sessions', Icons.event_outlined, Icons.event, (d) => EcranSessions(donnees: d)),
       ];

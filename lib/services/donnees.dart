@@ -13,6 +13,9 @@ class Donnees extends ChangeNotifier {
   List<Inscription> inscriptions = [];
   List<SessionCentre> sessions = [];
   List<Etape> etapes = [];
+  List<Groupe> groupes = [];
+  Map<String, String> affectations = {}; // inscription_id -> groupe_id
+  List<Membre> membres = [];
   String? sessionChoisie; // null = toutes
   bool chargement = false;
   String? erreur;
@@ -38,10 +41,13 @@ class Donnees extends ChangeNotifier {
     erreur = null;
     notifyListeners();
     try {
-      final r = await Future.wait([Api.inscriptions(), Api.sessions(), Api.etapesFormulaire()]);
+      final r = await Future.wait([Api.inscriptions(), Api.sessions(), Api.etapesFormulaire(), Api.groupes(), Api.affectations(), Api.membres()]);
       inscriptions = r[0] as List<Inscription>;
       sessions = r[1] as List<SessionCentre>;
       etapes = r[2] as List<Etape>;
+      groupes = r[3] as List<Groupe>;
+      affectations = r[4] as Map<String, String>;
+      membres = r[5] as List<Membre>;
       inscriptions.sort((a, b) => a.enfantNom.toLowerCase().compareTo(b.enfantNom.toLowerCase()));
       if (sessionChoisie == null || !nomsSessions.contains(sessionChoisie)) {
         sessionChoisie = _sessionParDefaut();
@@ -71,6 +77,36 @@ class Donnees extends ChangeNotifier {
   }
 
   void inscriptionModifiee() => notifyListeners();
+
+  /// Groupes de la session choisie.
+  List<Groupe> get groupesSession => groupes.where((g) => g.session == sessionChoisie).toList();
+
+  Groupe? groupeDe(Inscription i) {
+    final id = affectations[i.id];
+    for (final g in groupes) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
+  Membre? membre(String userId) {
+    for (final m in membres) {
+      if (m.userId == userId) return m;
+    }
+    return null;
+  }
+
+  String nomMembre(String userId) {
+    final m = membre(userId);
+    if (m == null) return '?';
+    return m.nom.isNotEmpty ? m.nom : m.email;
+  }
+
+  /// Groupes dont l'utilisateur connecté est animateur (session choisie).
+  List<Groupe> mesGroupes(String? userId) =>
+      userId == null ? [] : groupesSession.where((g) => g.animateurs.contains(userId)).toList();
+
+  void groupesModifies() => notifyListeners();
 
   void inscriptionSupprimee(Inscription i) {
     inscriptions.removeWhere((x) => x.id == i.id);

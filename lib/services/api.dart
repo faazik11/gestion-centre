@@ -91,6 +91,50 @@ class Api {
     return rows.map<Presence>((r) => Presence.fromJson(r)).toList();
   }
 
+  // ------------------------------------------------------------ Groupes
+  static Future<List<Groupe>> groupes() async {
+    final rows = await _db.from('centre_groupes').select('*, centre_groupe_animateurs(user_id)').order('ordre').order('created_at');
+    return rows.map<Groupe>((r) => Groupe.fromJson(r)).toList();
+  }
+
+  /// inscription_id -> groupe_id
+  static Future<Map<String, String>> affectations() async {
+    final rows = await _db.from('centre_groupe_enfants').select();
+    return {for (final r in rows) r['inscription_id'].toString(): r['groupe_id'].toString()};
+  }
+
+  static Future<Groupe> creerGroupe(String session, String nom, String couleur, int ordre, List<String> animateurs) async {
+    final r = await _db.from('centre_groupes').insert({'session': session, 'nom': nom, 'couleur': couleur, 'ordre': ordre}).select().single();
+    final g = Groupe.fromJson(r);
+    await _remplacerAnimateurs(g.id, animateurs);
+    g.animateurs = animateurs;
+    return g;
+  }
+
+  static Future<void> modifierGroupe(Groupe g) async {
+    await _db.from('centre_groupes').update({'nom': g.nom, 'couleur': g.couleur, 'ordre': g.ordre}).eq('id', g.id);
+    await _remplacerAnimateurs(g.id, g.animateurs);
+  }
+
+  static Future<void> _remplacerAnimateurs(String groupeId, List<String> animateurs) async {
+    await _db.from('centre_groupe_animateurs').delete().eq('groupe_id', groupeId);
+    if (animateurs.isNotEmpty) {
+      await _db.from('centre_groupe_animateurs').insert([for (final u in animateurs) {'groupe_id': groupeId, 'user_id': u}]);
+    }
+  }
+
+  static Future<void> supprimerGroupe(String id) => _db.from('centre_groupes').delete().eq('id', id);
+
+  /// Place des enfants dans un groupe (null = « non répartis »).
+  static Future<void> affecter(List<String> inscriptions, String? groupeId) async {
+    if (inscriptions.isEmpty) return;
+    if (groupeId == null) {
+      await _db.from('centre_groupe_enfants').delete().inFilter('inscription_id', inscriptions);
+    } else {
+      await _db.from('centre_groupe_enfants').upsert([for (final i in inscriptions) {'inscription_id': i, 'groupe_id': groupeId}]);
+    }
+  }
+
   // ------------------------------------------------------------ Équipe
   static Future<List<Membre>> membres() async {
     final rows = await _db.from('centre_membres').select().order('nom');

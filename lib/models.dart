@@ -220,3 +220,28 @@ String jourCourt(DateTime d) => DateFormat('EEE d', 'fr_FR').format(d);
 String dateHeure(DateTime d) => DateFormat('dd/MM/yyyy HH:mm', 'fr_FR').format(d);
 String heureMaintenant() => DateFormat('HH:mm:ss').format(DateTime.now());
 String heureCourte(String? t) => (t == null || t.length < 5) ? '' : t.substring(0, 5).replaceFirst(':', 'h');
+
+// ---------------------------------------------------------------- Groupes
+class Groupe {
+  final String id;
+  final String session;
+  String nom;
+  String couleur; // hexadécimal sans « # », ex. F6A623
+  int ordre;
+  List<String> animateurs; // user_id des animateurs
+
+  Groupe({required this.id, required this.session, required this.nom, required this.couleur, required this.ordre, required this.animateurs});
+
+  factory Groupe.fromJson(Json j) => Groupe(
+        id: j['id'] as String,
+        session: (j['session'] ?? '') as String,
+        nom: (j['nom'] ?? '') as String,
+        couleur: (j['couleur'] ?? 'F6A623') as String,
+        ordre: (j['ordre'] as num?)?.toInt() ?? 0,
+        animateurs: ((j['centre_groupe_animateurs'] as List?) ?? const [])
+            .map((a) => (a as Map)['user_id'].toString())
+            .toList(),
+      );
+}
+
+const couleursGroupes = ['F6A623', 'EF6F53', '2FA58F', '4A7BD0', '9B59B6', 'E84393', '00A8B5', '7F8C8D'];

@@ -4,6 +4,7 @@ import '../models.dart';
 import '../services/api.dart';
 import '../services/donnees.dart';
 import '../widgets/commun.dart';
+import 'groupes.dart' show couleurDe;
 
 /// Appel du jour : présences, arrivées et départs.
 class EcranAppel extends StatefulWidget {
@@ -18,6 +19,8 @@ class _EcranAppelState extends State<EcranAppel> {
   DateTime? _jour;
   String _recherche = '';
   String? _sessionVue;
+  String? _groupe; // null = tous les enfants
+  bool _groupeInitialise = false;
 
   DateTime _aujourdhui() {
     final n = DateTime.now();
@@ -34,50 +37,24 @@ class _EcranAppelState extends State<EcranAppel> {
     final q = _recherche.toLowerCase().trim();
     return d.inscriptionsSession
         .where((i) => i.statut != 'refuse')
+        .where((i) => _groupe == null || d.affectations[i.id] == _groupe)
         .where((i) => q.isEmpty || i.enfantNom.toLowerCase().contains(q))
         .toList();
   }
 
+  /// Présent / Absent ; un second appui sur le même bouton annule.
   Future<void> _pointer(Inscription i, Presence? p, String statut) async {
-    final n = Presence(
-      inscriptionId: i.id,
-      jour: _jour!,
-      statut: statut,
-      arrivee: statut == 'present' ? (p?.arrivee ?? heureMaintenant()) : null,
-      depart: statut == 'present' ? p?.depart : null,
-      recuperePar: statut == 'present' ? (p?.recuperePar ?? '') : '',
-      note: p?.note ?? '',
-    );
     try {
-      if (p != null && p.statut == statut && statut != 'present') {
-        await Api.effacerPresence(p); // second appui = annuler
+      if (p != null && p.statut == statut) {
+        await Api.effacerPresence(p);
       } else {
-        await Api.enregistrerPresence(n);
+        await Api.enregistrerPresence(Presence(
+          inscriptionId: i.id,
+          jour: _jour!,
+          statut: statut,
+          arrivee: statut == 'present' ? heureMaintenant() : null,
+        ));
       }
-    } catch (e) {
-      afficherErreur(context, e);
-    }
-  }
-
-  Future<void> _depart(Inscription i, Presence p) async {
-    final choix = await showDialog<String>(context: context, builder: (_) => _DialogueDepart(inscription: i));
-    if (choix == null) return;
-    p
-      ..depart = heureMaintenant()
-      ..recuperePar = choix;
-    try {
-      await Api.enregistrerPresence(p);
-    } catch (e) {
-      afficherErreur(context, e);
-    }
-  }
-
-  Future<void> _annulerDepart(Presence p) async {
-    p
-      ..depart = null
-      ..recuperePar = '';
-    try {
-      await Api.enregistrerPresence(p);
     } catch (e) {
       afficherErreur(context, e);
     }
@@ -104,51 +81,52 @@ class _EcranAppelState extends State<EcranAppel> {
       );
 
   Widget _ligne(Inscription i, Presence? p) {
-    final present = p?.statut == 'present';
-    final parti = present && p!.depart != null;
+    final groupe = d.groupeDe(i);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(i.enfantNom, style: TextStyle(fontWeight: FontWeight.w800, decoration: parti ? TextDecoration.lineThrough : null)),
-                Wrap(spacing: 4, runSpacing: 2, children: [
-                  if (i.ageTexte.isNotEmpty) Text(i.ageTexte, style: const TextStyle(color: Couleurs.gris, fontSize: 12)),
-                  if (i.alerteSante) const Pastille('⚠️ Santé', fond: Color(0xFFFDE4E4), couleur: Color(0xFFAA3333)),
-                  if (i.statut == 'en_attente') Pastille.statut('en_attente'),
-                  if (i.data['mange_sur_place'] == 'Oui') const Pastille('🍽️ Mange'),
-                ]),
+        child: Row(children: [
+          if (groupe != null)
+            Container(width: 6, height: 36, margin: const EdgeInsets.only(right: 10),
+                decoration: BoxDecoration(color: couleurDe(groupe.couleur), borderRadius: BorderRadius.circular(3))),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(i.enfantNom, style: const TextStyle(fontWeight: FontWeight.w800)),
+              Wrap(spacing: 4, runSpacing: 2, children: [
+                if (i.ageTexte.isNotEmpty) Text(i.ageTexte, style: const TextStyle(color: Couleurs.gris, fontSize: 12)),
+                if (_groupe == null && groupe != null) Text('· ${groupe.nom}', style: const TextStyle(color: Couleurs.gris, fontSize: 12)),
+                if (i.alerteSante) const Pastille('⚠️ Santé', fond: Color(0xFFFDE4E4), couleur: Color(0xFFAA3333)),
               ]),
-            ),
-            _bouton('Présent', present, Couleurs.menthe, () => _pointer(i, p, 'present')),
-            _bouton('Absent', p?.statut == 'absent', Couleurs.erreur, () => _pointer(i, p, 'absent')),
-            _bouton('Excusé', p?.statut == 'excuse', Couleurs.soleil, () => _pointer(i, p, 'excuse')),
-          ]),
-          if (present)
+            ]),
+          ),
+          _bouton('Présent', p?.statut == 'present', Couleurs.menthe, () => _pointer(i, p, 'present')),
+          _bouton('Absent', p?.statut == 'absent', Couleurs.erreur, () => _pointer(i, p, 'absent')),
+        ]),
+      ),
+    );
+  }
+
+  Widget _filtreGroupes() {
+    final groupes = d.groupesSession;
+    if (groupes.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(label: const Text('Tous les groupes'), selected: _groupe == null, onSelected: (_) => setState(() => _groupe = null)),
+          ),
+          for (final g in groupes)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(children: [
-                Text('Arrivé à ${heureCourte(p!.arrivee)}', style: const TextStyle(color: Couleurs.gris, fontWeight: FontWeight.w700, fontSize: 13)),
-                const Spacer(),
-                if (!parti)
-                  OutlinedButton.icon(
-                    onPressed: () => _depart(i, p),
-                    icon: const Icon(Icons.logout, size: 16),
-                    label: const Text('Départ'),
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
-                  )
-                else
-                  Flexible(
-                    child: InkWell(
-                      onLongPress: () => _annulerDepart(p),
-                      child: Text('Parti à ${heureCourte(p.depart)} · ${p.recuperePar}',
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(color: Couleurs.menthe, fontWeight: FontWeight.w800, fontSize: 13)),
-                    ),
-                  ),
-              ]),
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                avatar: CircleAvatar(backgroundColor: couleurDe(g.couleur), radius: 6),
+                label: Text(g.nom),
+                selected: _groupe == g.id,
+                onSelected: (_) => setState(() => _groupe = g.id),
+              ),
             ),
         ]),
       ),
@@ -171,7 +149,14 @@ class _EcranAppelState extends State<EcranAppel> {
           if (_sessionVue != s.nom || _jour == null || _jour!.isBefore(s.debut) || _jour!.isAfter(s.fin)) {
             _sessionVue = s.nom;
             _jour = _jourParDefaut(s);
+            _groupeInitialise = false;
           }
+          if (!_groupeInitialise) {
+            _groupeInitialise = true;
+            final miens = d.mesGroupes(Api.utilisateur?.id);
+            _groupe = miens.length == 1 ? miens.first.id : null;
+          }
+          if (_groupe != null && !d.groupesSession.any((g) => g.id == _groupe)) _groupe = null;
           final jour = _jour!;
           final enfants = _enfants();
 
@@ -202,6 +187,7 @@ class _EcranAppelState extends State<EcranAppel> {
                       ),
                   ]),
                 ),
+                _filtreGroupes(),
               ]),
             ),
             const Divider(height: 1),
@@ -212,9 +198,11 @@ class _EcranAppelState extends State<EcranAppel> {
                 builder: (context, snap) {
                   if (snap.hasError) return MessageCentre(icone: Icons.cloud_off, texte: messageErreur(snap.error!));
                   final pres = {for (final p in snap.data ?? const <Presence>[]) p.inscriptionId: p};
-                  final idsSession = d.inscriptionsSession.where((i) => i.statut != 'refuse').map((i) => i.id).toSet();
+                  final idsSession = d.inscriptionsSession
+                      .where((i) => i.statut != 'refuse' && (_groupe == null || d.affectations[i.id] == _groupe))
+                      .map((i) => i.id)
+                      .toSet();
                   final presents = pres.values.where((p) => p.statut == 'present' && idsSession.contains(p.inscriptionId)).length;
-                  final partis = pres.values.where((p) => p.statut == 'present' && p.depart != null && idsSession.contains(p.inscriptionId)).length;
                   final absents = pres.values.where((p) => p.statut != 'present' && idsSession.contains(p.inscriptionId)).length;
                   final restants = idsSession.length - pres.keys.where(idsSession.contains).length;
 
@@ -235,7 +223,6 @@ class _EcranAppelState extends State<EcranAppel> {
                             compteur('$presents', 'Présents', Couleurs.menthe),
                             compteur('$absents', 'Absents', Couleurs.erreur),
                             compteur('$restants', 'À pointer', Couleurs.soleil),
-                            compteur('${presents - partis}', 'Sur place', Couleurs.encre),
                           ]),
                         ),
                       ),
@@ -251,7 +238,7 @@ class _EcranAppelState extends State<EcranAppel> {
                         for (final i in enfants) Padding(padding: const EdgeInsets.only(bottom: 8), child: _ligne(i, pres[i.id])),
                       const Padding(
                         padding: EdgeInsets.all(8),
-                        child: Text('Astuce : appuie de nouveau sur « Absent » ou « Excusé » pour annuler. Appui long sur « Parti à… » pour annuler un départ.',
+                        child: Text('Astuce : appuie de nouveau sur le même bouton pour annuler.',
                             textAlign: TextAlign.center, style: TextStyle(color: Couleurs.gris, fontSize: 12)),
                       ),
                     ],
@@ -262,72 +249,6 @@ class _EcranAppelState extends State<EcranAppel> {
           ]);
         },
       );
-}
-
-/// Choix de la personne qui récupère l'enfant.
-class _DialogueDepart extends StatefulWidget {
-  final Inscription inscription;
-  const _DialogueDepart({required this.inscription});
-  @override
-  State<_DialogueDepart> createState() => _DialogueDepartState();
-}
-
-class _DialogueDepartState extends State<_DialogueDepart> {
-  final _autre = TextEditingController();
-  Inscription get i => widget.inscription;
-
-  @override
-  Widget build(BuildContext context) {
-    final autorises = i.personnesAutorisees;
-    return AlertDialog(
-      title: Text('Départ de ${i.enfantNom}'),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Qui récupère l\'enfant ?', style: TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            for (final p in autorises)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: OutlinedButton(onPressed: () => Navigator.pop(context, p), child: Align(alignment: Alignment.centerLeft, child: Text(p))),
-              ),
-            if (i.partSeul)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: OutlinedButton.icon(
-                  onPressed: () => Navigator.pop(context, 'Parti seul (autorisé)'),
-                  icon: const Icon(Icons.directions_walk),
-                  label: const Text('Part seul (autorisé par les parents)'),
-                ),
-              )
-            else
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: const Color(0xFFFFF1D6), borderRadius: BorderRadius.circular(10)),
-                child: const Text('🚸 Cet enfant n\'est PAS autorisé à partir seul.', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF9A6200))),
-              ),
-            const SizedBox(height: 6),
-            TextField(controller: _autre, decoration: const InputDecoration(labelText: 'Autre personne (nom)', isDense: true)),
-            const SizedBox(height: 6),
-            const Text('⚠️ Une personne absente de la liste n\'a pas été autorisée par les parents : vérifie avant de confier l\'enfant.',
-                style: TextStyle(fontSize: 12, color: Couleurs.gris)),
-          ]),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-        FilledButton(
-          onPressed: () {
-            final v = _autre.text.trim();
-            if (v.isNotEmpty) Navigator.pop(context, '$v (non listé)');
-          },
-          child: const Text('Valider l\'autre personne'),
-        ),
-      ],
-    );
-  }
 }
 
 /// Récapitulatif des présences de la session.

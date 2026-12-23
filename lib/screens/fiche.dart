@@ -227,8 +227,10 @@ class _FicheInscriptionState extends State<FicheInscription> {
         Text([i.ageTexte, i.session, 'inscrit le ${dateHeure(i.creeLe)}'].where((s) => s.isNotEmpty).join(' · '),
             style: const TextStyle(color: Couleurs.gris, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        Wrap(spacing: 6, children: [
+        Wrap(spacing: 6, runSpacing: 4, children: [
           Pastille.statut(i.statut),
+          if (d.groupeDe(i) != null)
+            Pastille('👥 ${d.groupeDe(i)!.nom}${d.groupeDe(i)!.animateurs.isEmpty ? '' : ' · ${d.groupeDe(i)!.animateurs.map(d.nomMembre).join(', ')}'}'),
           if (!i.partSeul) const Pastille('🚸 Ne part pas seul', fond: Color(0xFFFFF1D6), couleur: Color(0xFF9A6200)),
           if (i.partSeul) const Pastille('🚶 Peut partir seul'),
         ]),
