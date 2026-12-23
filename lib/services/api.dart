@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:supabase_flutter/supabase_flutter.dart' hide Presence;
 
 import '../config.dart';
@@ -90,6 +92,49 @@ class Api {
         .lte('jour', jourIso(fin));
     return rows.map<Presence>((r) => Presence.fromJson(r)).toList();
   }
+
+  // ------------------------------------------------------------ Paiements (responsables)
+  static Future<List<Paiement>> paiements() async {
+    final rows = await _db.from('centre_paiements').select().order('date').order('numero');
+    return rows.map<Paiement>((r) => Paiement.fromJson(r)).toList();
+  }
+
+  static Future<Paiement> ajouterPaiement({
+    required String inscriptionId,
+    required double montant,
+    required DateTime date,
+    required String moyen,
+    String reference = '',
+    String note = '',
+  }) async {
+    final r = await _db
+        .from('centre_paiements')
+        .insert({'inscription_id': inscriptionId, 'montant': montant, 'date': jourIso(date), 'moyen': moyen, 'reference': reference, 'note': note})
+        .select()
+        .single();
+    return Paiement.fromJson(r);
+  }
+
+  static Future<void> supprimerPaiement(String id) => _db.from('centre_paiements').delete().eq('id', id);
+
+  static Future<void> changerTarifSpecial(String inscriptionId, double? tarif) =>
+      _db.from('centre_inscriptions').update({'tarif_special': tarif}).eq('id', inscriptionId);
+
+  /// Relit l'état « payé » calculé par la base après un paiement.
+  static Future<bool> estPaye(String inscriptionId) async {
+    final r = await _db.from('centre_inscriptions').select('paye').eq('id', inscriptionId).single();
+    return r['paye'] == true;
+  }
+
+  static Future<Organisme> organisme() async {
+    final r = await _db.from('centre_config').select('v').eq('k', 'organisme').maybeSingle();
+    if (r == null) return Organisme();
+    final v = r['v'];
+    return Organisme.fromJson(Map<String, dynamic>.from(jsonDecode(v.toString()) as Map));
+  }
+
+  static Future<void> enregistrerOrganisme(Organisme o) =>
+      _db.from('centre_config').upsert({'k': 'organisme', 'v': jsonEncode(o.toJson())});
 
   // ------------------------------------------------------------ Groupes
   static Future<List<Groupe>> groupes() async {

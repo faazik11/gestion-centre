@@ -5,6 +5,7 @@ import '../models.dart';
 import '../services/api.dart';
 import '../services/donnees.dart';
 import '../widgets/commun.dart';
+import 'paiements.dart';
 
 /// Fiche complète d'un enfant inscrit.
 class FicheInscription extends StatefulWidget {
@@ -21,7 +22,6 @@ class _FicheInscriptionState extends State<FicheInscription> {
   Donnees get d => widget.donnees;
 
   late String _statut = i.statut;
-  late bool _paye = i.paye;
   late final _note = TextEditingController(text: i.note);
   bool _envoi = false;
   String? _urlSignature;
@@ -87,7 +87,6 @@ class _FicheInscriptionState extends State<FicheInscription> {
     setState(() => _envoi = true);
     final aStatut = i.statut, aPaye = i.paye, aNote = i.note;
     i.statut = _statut;
-    i.paye = _paye;
     i.note = _note.text;
     try {
       await Api.modifierInscription(i);
@@ -130,10 +129,6 @@ class _FicheInscriptionState extends State<FicheInscription> {
                   onChanged: (v) => setState(() => _statut = v ?? _statut),
                 ),
               ),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Switch(value: _paye, activeThumbColor: Couleurs.menthe, onChanged: (v) => setState(() => _paye = v)),
-                const Text('Paiement reçu', style: TextStyle(fontWeight: FontWeight.w800)),
-              ]),
             ]),
             const SizedBox(height: 10),
             TextField(controller: _note, minLines: 1, maxLines: 4, decoration: const InputDecoration(labelText: 'Note interne', isDense: true)),
@@ -234,7 +229,7 @@ class _FicheInscriptionState extends State<FicheInscription> {
           if (!i.partSeul) const Pastille('🚸 Ne part pas seul', fond: Color(0xFFFFF1D6), couleur: Color(0xFF9A6200)),
           if (i.partSeul) const Pastille('🚶 Peut partir seul'),
         ]),
-        if (d.estAdmin) ...[const SizedBox(height: 14), _gestion()],
+        if (d.estAdmin) ...[const SizedBox(height: 14), _gestion(), const SizedBox(height: 10), PanneauPaiements(inscription: i, donnees: d)],
         if (i.alerteSante) _alerteSante(),
         const TitreSection('Contacts'),
         _contacts(),
@@ -250,8 +245,10 @@ class _FicheInscriptionState extends State<FicheInscription> {
           ]),
         ],
         ..._sections(),
-        const TitreSection('Déclaration'),
-        Text('${texte(i.data['declarant_nom'])} a accepté : « ${texte(i.data['declaration_texte'])} »'),
+        if (texte(i.data['declaration_texte']).isNotEmpty) ...[
+          const TitreSection('Déclaration'),
+          Text('${texte(i.data['declarant_nom'])} a accepté : « ${texte(i.data['declaration_texte'])} »'),
+        ],
         if (_urlSignature != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),

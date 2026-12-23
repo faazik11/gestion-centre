@@ -47,7 +47,7 @@ class _EcranEquipeState extends State<EcranEquipe> {
               ]),
               const SizedBox(height: 6),
               const Text(
-                'Admin : accès à tout. Animateur : fiches des enfants et appel, sans les paiements, les notes internes ni le n° de sécurité sociale.',
+                'Responsable : accès à tout. Animateur : appel, groupes et planning, avec les infos utiles des enfants (santé, contacts d\'urgence, personnes autorisées) — sans inscriptions complètes, documents ni paiements.',
                 style: TextStyle(color: Couleurs.gris, fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),

@@ -7,6 +7,7 @@ import 'appel.dart';
 import 'equipe.dart';
 import 'groupes.dart';
 import 'inscriptions.dart';
+import 'paiements.dart';
 import 'sessions.dart';
 
 class _Section {
@@ -28,12 +29,14 @@ class _AccueilState extends State<Accueil> {
   late final Donnees _d = Donnees(widget.role);
   int _index = 0;
 
+  /// Responsables : tout. Animateurs : ce qui sert pendant le centre.
   List<_Section> get _sections => [
-        _Section('Inscriptions', Icons.assignment_outlined, Icons.assignment, (d) => EcranInscriptions(donnees: d)),
+        if (_d.estAdmin) _Section('Inscriptions', Icons.assignment_outlined, Icons.assignment, (d) => EcranInscriptions(donnees: d)),
         _Section('Appel', Icons.how_to_reg_outlined, Icons.how_to_reg, (d) => EcranAppel(donnees: d)),
         _Section('Groupes', Icons.diversity_3_outlined, Icons.diversity_3, (d) => EcranGroupes(donnees: d)),
+        if (_d.estAdmin) _Section('Paiements', Icons.euro_outlined, Icons.euro, (d) => EcranPaiements(donnees: d)),
         if (_d.estAdmin) _Section('Équipe', Icons.groups_outlined, Icons.groups, (d) => EcranEquipe(donnees: d)),
-        if (_d.estAdmin) _Section('Sessions', Icons.event_outlined, Icons.event, (d) => EcranSessions(donnees: d)),
+        if (_d.estAdmin) _Section('Réglages', Icons.settings_outlined, Icons.settings, (d) => EcranSessions(donnees: d)),
       ];
 
   @override
@@ -121,7 +124,7 @@ class _AccueilState extends State<Accueil> {
             icon: const Icon(Icons.account_circle),
             onSelected: (v) { if (v == 'sortir') _deconnexion(); },
             itemBuilder: (_) => [
-              PopupMenuItem(enabled: false, child: Text('${Api.utilisateur?.email ?? ''}\n${_d.estAdmin ? 'Admin' : 'Animateur'}')),
+              PopupMenuItem(enabled: false, child: Text('${Api.utilisateur?.email ?? ''}\n${_d.estAdmin ? 'Responsable' : 'Animateur'}')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'sortir', child: ListTile(leading: Icon(Icons.logout), title: Text('Se déconnecter'))),
             ],

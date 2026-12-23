@@ -25,6 +25,8 @@ class EcranSessions extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(14),
             children: [
+              _CarteOrganisme(donnees: donnees),
+              const SizedBox(height: 22),
               Row(children: [
                 const Expanded(child: Text('Sessions', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
                 FilledButton.icon(onPressed: () => _editer(context, null), icon: const Icon(Icons.add), label: const Text('Nouvelle')),
@@ -145,4 +147,75 @@ class _DialogueSessionState extends State<_DialogueSession> {
       ],
     );
   }
+}
+
+/// Coordonnées de l'organisme, reprises sur les reçus et attestations.
+class _CarteOrganisme extends StatefulWidget {
+  final Donnees donnees;
+  const _CarteOrganisme({required this.donnees});
+  @override
+  State<_CarteOrganisme> createState() => _CarteOrganismeState();
+}
+
+class _CarteOrganismeState extends State<_CarteOrganisme> {
+  late final Organisme o = widget.donnees.organisme;
+  late final _champs = <String, TextEditingController>{
+    'nom': TextEditingController(text: o.nom),
+    'responsable': TextEditingController(text: o.responsable),
+    'adresse': TextEditingController(text: o.adresse),
+    'ville': TextEditingController(text: o.ville),
+    'telephone': TextEditingController(text: o.telephone),
+    'email': TextEditingController(text: o.email),
+    'siret': TextEditingController(text: o.siret),
+  };
+  bool _envoi = false;
+
+  Future<void> _enregistrer() async {
+    o
+      ..nom = _champs['nom']!.text.trim()
+      ..responsable = _champs['responsable']!.text.trim()
+      ..adresse = _champs['adresse']!.text.trim()
+      ..ville = _champs['ville']!.text.trim()
+      ..telephone = _champs['telephone']!.text.trim()
+      ..email = _champs['email']!.text.trim()
+      ..siret = _champs['siret']!.text.trim();
+    setState(() => _envoi = true);
+    try {
+      await Api.enregistrerOrganisme(o);
+      if (mounted) afficherMessage(context, 'Coordonnées enregistrées.');
+    } catch (e) {
+      if (mounted) afficherErreur(context, e);
+    } finally {
+      if (mounted) setState(() => _envoi = false);
+    }
+  }
+
+  Widget _champ(String cle, String libelle, {double largeur = 300}) => SizedBox(
+        width: largeur,
+        child: TextField(controller: _champs[cle], decoration: InputDecoration(labelText: libelle, isDense: true)),
+      );
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Organisme', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            const Text('Ces informations apparaissent en en-tête des reçus et attestations.',
+                style: TextStyle(color: Couleurs.gris, fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              _champ('nom', 'Nom de l\'association / du centre'),
+              _champ('responsable', 'Responsable (signataire)'),
+              _champ('adresse', 'Adresse', largeur: 610),
+              _champ('ville', 'Ville (« Fait à… »)'),
+              _champ('telephone', 'Téléphone'),
+              _champ('email', 'E-mail'),
+              _champ('siret', 'SIRET (facultatif)'),
+            ]),
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: _envoi ? null : _enregistrer, icon: const Icon(Icons.save_outlined), label: const Text('Enregistrer')),
+          ]),
+        ),
+      );
 }

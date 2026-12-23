@@ -20,10 +20,12 @@ class Inscription {
   String statut; // en_attente | valide | refuse
   bool paye;
   String note;
+  double? tarifSpecial;
   final Json data;
   final Map<String, String> fichiers;
 
   Inscription({
+    this.tarifSpecial,
     required this.id,
     required this.creeLe,
     required this.session,
@@ -45,6 +47,7 @@ class Inscription {
         statut: (j['statut'] ?? 'en_attente') as String,
         paye: j['paye'] == true,
         note: (j['note'] ?? '') as String,
+        tarifSpecial: (j['tarif_special'] as num?)?.toDouble(),
         data: Map<String, dynamic>.from((j['data'] ?? const {}) as Map),
         fichiers: ((j['fichiers'] ?? const {}) as Map).map((k, v) => MapEntry(k.toString(), v.toString())),
       );
@@ -182,7 +185,7 @@ class Membre {
       );
 }
 
-const rolesLibelles = {'admin': 'Admin', 'animateur': 'Animateur'};
+const rolesLibelles = {'admin': 'Responsable', 'animateur': 'Animateur'};
 
 // ---------------------------------------------------------------- Formulaire (libellés des questions)
 class Champ {
@@ -245,3 +248,59 @@ class Groupe {
 }
 
 const couleursGroupes = ['F6A623', 'EF6F53', '2FA58F', '4A7BD0', '9B59B6', 'E84393', '00A8B5', '7F8C8D'];
+
+// ---------------------------------------------------------------- Paiements
+class Paiement {
+  final String id;
+  final int numero;
+  final String inscriptionId;
+  final double montant;
+  final DateTime date;
+  final String moyen;
+  final String reference;
+  final String note;
+
+  Paiement({required this.id, required this.numero, required this.inscriptionId, required this.montant, required this.date,
+      required this.moyen, this.reference = '', this.note = ''});
+
+  factory Paiement.fromJson(Json j) => Paiement(
+        id: j['id'] as String,
+        numero: (j['numero'] as num?)?.toInt() ?? 0,
+        inscriptionId: j['inscription_id'] as String,
+        montant: (j['montant'] as num).toDouble(),
+        date: DateTime.parse(j['date'] as String),
+        moyen: (j['moyen'] ?? 'autre') as String,
+        reference: (j['reference'] ?? '') as String,
+        note: (j['note'] ?? '') as String,
+      );
+
+  String get numeroRecu => '${date.year}-${numero.toString().padLeft(4, '0')}';
+}
+
+const moyensPaiement = {
+  'virement': 'Virement',
+  'especes': 'Espèces',
+  'cheque': 'Chèque',
+  'carte': 'Carte bancaire',
+  'autre': 'Autre',
+};
+
+String euros(double v) => NumberFormat.currency(locale: 'fr_FR', symbol: '€', decimalDigits: v % 1 == 0 ? 0 : 2).format(v);
+
+/// Coordonnées de l'organisme (en-tête des reçus et attestations).
+class Organisme {
+  String nom, adresse, ville, telephone, email, siret, responsable;
+  Organisme({this.nom = '', this.adresse = '', this.ville = '', this.telephone = '', this.email = '', this.siret = '', this.responsable = ''});
+
+  factory Organisme.fromJson(Json j) => Organisme(
+        nom: (j['nom'] ?? '').toString(),
+        adresse: (j['adresse'] ?? '').toString(),
+        ville: (j['ville'] ?? '').toString(),
+        telephone: (j['telephone'] ?? '').toString(),
+        email: (j['email'] ?? '').toString(),
+        siret: (j['siret'] ?? '').toString(),
+        responsable: (j['responsable'] ?? '').toString(),
+      );
+
+  Json toJson() => {'nom': nom, 'adresse': adresse, 'ville': ville, 'telephone': telephone, 'email': email, 'siret': siret, 'responsable': responsable};
+}

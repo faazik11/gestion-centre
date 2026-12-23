@@ -4,6 +4,7 @@ import '../models.dart';
 import '../services/api.dart';
 import '../services/donnees.dart';
 import '../widgets/commun.dart';
+import 'fiche.dart';
 import 'groupes.dart' show couleurDe;
 
 /// Appel du jour : présences, arrivées et départs.
@@ -90,7 +91,9 @@ class _EcranAppelState extends State<EcranAppel> {
             Container(width: 6, height: 36, margin: const EdgeInsets.only(right: 10),
                 decoration: BoxDecoration(color: couleurDe(groupe.couleur), borderRadius: BorderRadius.circular(3))),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child: InkWell(
+              onTap: () => _voirFiche(i),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(i.enfantNom, style: const TextStyle(fontWeight: FontWeight.w800)),
               Wrap(spacing: 4, runSpacing: 2, children: [
                 if (i.ageTexte.isNotEmpty) Text(i.ageTexte, style: const TextStyle(color: Couleurs.gris, fontSize: 12)),
@@ -98,12 +101,19 @@ class _EcranAppelState extends State<EcranAppel> {
                 if (i.alerteSante) const Pastille('⚠️ Santé', fond: Color(0xFFFDE4E4), couleur: Color(0xFFAA3333)),
               ]),
             ]),
+            ),
           ),
           _bouton('Présent', p?.statut == 'present', Couleurs.menthe, () => _pointer(i, p, 'present')),
           _bouton('Absent', p?.statut == 'absent', Couleurs.erreur, () => _pointer(i, p, 'absent')),
         ]),
       ),
     );
+  }
+
+  void _voirFiche(Inscription i) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(appBar: AppBar(title: Text(i.enfantNom)), body: FicheInscription(inscription: i, donnees: d)),
+    ));
   }
 
   Widget _filtreGroupes() {

@@ -16,6 +16,8 @@ class Donnees extends ChangeNotifier {
   List<Groupe> groupes = [];
   Map<String, String> affectations = {}; // inscription_id -> groupe_id
   List<Membre> membres = [];
+  List<Paiement> paiements = [];
+  Organisme organisme = Organisme();
   String? sessionChoisie; // null = toutes
   bool chargement = false;
   String? erreur;
@@ -48,6 +50,11 @@ class Donnees extends ChangeNotifier {
       groupes = r[3] as List<Groupe>;
       affectations = r[4] as Map<String, String>;
       membres = r[5] as List<Membre>;
+      if (estAdmin) {
+        final p = await Future.wait([Api.paiements(), Api.organisme()]);
+        paiements = p[0] as List<Paiement>;
+        organisme = p[1] as Organisme;
+      }
       inscriptions.sort((a, b) => a.enfantNom.toLowerCase().compareTo(b.enfantNom.toLowerCase()));
       if (sessionChoisie == null || !nomsSessions.contains(sessionChoisie)) {
         sessionChoisie = _sessionParDefaut();
@@ -107,6 +114,28 @@ class Donnees extends ChangeNotifier {
       userId == null ? [] : groupesSession.where((g) => g.animateurs.contains(userId)).toList();
 
   void groupesModifies() => notifyListeners();
+
+  // ---- Paiements
+  double du(Inscription i) {
+    if (i.tarifSpecial != null) return i.tarifSpecial!;
+    for (final s in sessions) {
+      if (s.nom == i.session) return s.tarif;
+    }
+    return 0;
+  }
+
+  List<Paiement> paiementsDe(Inscription i) => paiements.where((p) => p.inscriptionId == i.id).toList();
+  double recu(Inscription i) => paiementsDe(i).fold(0.0, (t, p) => t + p.montant);
+
+  /// Reste à payer (0 si l'inscription est marquée payée sans détail des paiements).
+  double reste(Inscription i) {
+    final ps = paiementsDe(i);
+    if (ps.isEmpty && i.paye) return 0;
+    final r = du(i) - recu(i);
+    return r < 0 ? 0 : r;
+  }
+
+  void paiementsModifies() => notifyListeners();
 
   void inscriptionSupprimee(Inscription i) {
     inscriptions.removeWhere((x) => x.id == i.id);
