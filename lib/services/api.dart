@@ -136,6 +136,21 @@ class Api {
   static Future<void> enregistrerOrganisme(Organisme o) =>
       _db.from('centre_config').upsert({'k': 'organisme', 'v': jsonEncode(o.toJson())});
 
+  // ------------------------------------------------------------ Planning
+  static Future<List<Activite>> activites() async {
+    final rows = await _db.from('centre_activites').select().order('jour');
+    return rows.map<Activite>((r) => Activite.fromJson(r)).toList();
+  }
+
+  static Future<Activite> enregistrerActivite(Activite a, {bool nouvelle = false}) async {
+    final r = nouvelle
+        ? await _db.from('centre_activites').insert(a.toJson()).select().single()
+        : await _db.from('centre_activites').update(a.toJson()).eq('id', a.id).select().single();
+    return Activite.fromJson(r);
+  }
+
+  static Future<void> supprimerActivite(String id) => _db.from('centre_activites').delete().eq('id', id);
+
   // ------------------------------------------------------------ Groupes
   static Future<List<Groupe>> groupes() async {
     final rows = await _db.from('centre_groupes').select('*, centre_groupe_animateurs(user_id)').order('ordre').order('created_at');

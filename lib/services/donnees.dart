@@ -17,6 +17,7 @@ class Donnees extends ChangeNotifier {
   Map<String, String> affectations = {}; // inscription_id -> groupe_id
   List<Membre> membres = [];
   List<Paiement> paiements = [];
+  List<Activite> activites = [];
   Organisme organisme = Organisme();
   String? sessionChoisie; // null = toutes
   bool chargement = false;
@@ -43,13 +44,14 @@ class Donnees extends ChangeNotifier {
     erreur = null;
     notifyListeners();
     try {
-      final r = await Future.wait([Api.inscriptions(), Api.sessions(), Api.etapesFormulaire(), Api.groupes(), Api.affectations(), Api.membres()]);
+      final r = await Future.wait([Api.inscriptions(), Api.sessions(), Api.etapesFormulaire(), Api.groupes(), Api.affectations(), Api.membres(), Api.activites()]);
       inscriptions = r[0] as List<Inscription>;
       sessions = r[1] as List<SessionCentre>;
       etapes = r[2] as List<Etape>;
       groupes = r[3] as List<Groupe>;
       affectations = r[4] as Map<String, String>;
       membres = r[5] as List<Membre>;
+      activites = r[6] as List<Activite>;
       if (estAdmin) {
         final p = await Future.wait([Api.paiements(), Api.organisme()]);
         paiements = p[0] as List<Paiement>;
@@ -136,6 +138,12 @@ class Donnees extends ChangeNotifier {
   }
 
   void paiementsModifies() => notifyListeners();
+
+  // ---- Planning
+  List<Activite> activitesDu(DateTime jour) =>
+      activites.where((a) => a.session == sessionChoisie && jourIso(a.jour) == jourIso(jour)).toList()..sort((a, b) => a.ordre.compareTo(b.ordre));
+
+  void planningModifie() => notifyListeners();
 
   void inscriptionSupprimee(Inscription i) {
     inscriptions.removeWhere((x) => x.id == i.id);

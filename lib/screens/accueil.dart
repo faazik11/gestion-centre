@@ -8,6 +8,7 @@ import 'equipe.dart';
 import 'groupes.dart';
 import 'inscriptions.dart';
 import 'paiements.dart';
+import 'planning.dart';
 import 'sessions.dart';
 
 class _Section {
@@ -33,6 +34,7 @@ class _AccueilState extends State<Accueil> {
   List<_Section> get _sections => [
         if (_d.estAdmin) _Section('Inscriptions', Icons.assignment_outlined, Icons.assignment, (d) => EcranInscriptions(donnees: d)),
         _Section('Appel', Icons.how_to_reg_outlined, Icons.how_to_reg, (d) => EcranAppel(donnees: d)),
+        _Section('Planning', Icons.calendar_month_outlined, Icons.calendar_month, (d) => EcranPlanning(donnees: d)),
         _Section('Groupes', Icons.diversity_3_outlined, Icons.diversity_3, (d) => EcranGroupes(donnees: d)),
         if (_d.estAdmin) _Section('Paiements', Icons.euro_outlined, Icons.euro, (d) => EcranPaiements(donnees: d)),
         if (_d.estAdmin) _Section('Équipe', Icons.groups_outlined, Icons.groups, (d) => EcranEquipe(donnees: d)),
@@ -75,6 +77,49 @@ class _AccueilState extends State<Accueil> {
           );
         },
       );
+
+  /// Barre du bas sur téléphone : 4 onglets + « Plus » s'il y en a davantage.
+  Widget _barreMobile(List<_Section> sections) {
+    if (sections.length <= 5) {
+      return NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: [for (final s in sections) NavigationDestination(icon: Icon(s.icone), selectedIcon: Icon(s.iconeActive), label: s.titre)],
+      );
+    }
+    const visibles = 4;
+    final dansPlus = _index >= visibles;
+    return NavigationBar(
+      selectedIndex: dansPlus ? visibles : _index,
+      onDestinationSelected: (i) async {
+        if (i < visibles) return setState(() => _index = i);
+        final choix = await showModalBottomSheet<int>(
+          context: context,
+          showDragHandle: true,
+          builder: (c) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (var k = visibles; k < sections.length; k++)
+                ListTile(
+                  leading: Icon(sections[k].icone),
+                  title: Text(sections[k].titre, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  selected: k == _index,
+                  onTap: () => Navigator.pop(c, k),
+                ),
+            ]),
+          ),
+        );
+        if (choix != null) setState(() => _index = choix);
+      },
+      destinations: [
+        for (var k = 0; k < visibles; k++)
+          NavigationDestination(icon: Icon(sections[k].icone), selectedIcon: Icon(sections[k].iconeActive), label: sections[k].titre),
+        NavigationDestination(
+          icon: const Icon(Icons.more_horiz),
+          label: dansPlus ? sections[_index].titre : 'Plus',
+        ),
+      ],
+    );
+  }
 
   Future<void> _deconnexion() async {
     if (await confirmer(context, 'Déconnexion', 'Se déconnecter du logiciel ?', bouton: 'Se déconnecter')) {
@@ -148,15 +193,7 @@ class _AccueilState extends State<Accueil> {
               Expanded(child: contenu),
             ])
           : contenu,
-      bottomNavigationBar: large
-          ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: [
-                for (final s in sections) NavigationDestination(icon: Icon(s.icone), selectedIcon: Icon(s.iconeActive), label: s.titre),
-              ],
-            ),
+      bottomNavigationBar: large ? null : _barreMobile(sections),
     );
   }
 }

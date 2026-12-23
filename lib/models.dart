@@ -304,3 +304,80 @@ class Organisme {
 
   Json toJson() => {'nom': nom, 'adresse': adresse, 'ville': ville, 'telephone': telephone, 'email': email, 'siret': siret, 'responsable': responsable};
 }
+
+// ---------------------------------------------------------------- Planning
+class Activite {
+  final String id;
+  final String session;
+  DateTime jour;
+  String creneau; // matin | apres_midi | journee
+  String? heureDebut; // HH:MM:SS
+  String? heureFin;
+  String titre;
+  String lieu;
+  String description;
+  String materiel;
+  bool sortie;
+  List<String> groupes; // vide = tous les enfants
+  List<String> animateurs;
+
+  Activite({
+    required this.id,
+    required this.session,
+    required this.jour,
+    required this.creneau,
+    this.heureDebut,
+    this.heureFin,
+    required this.titre,
+    this.lieu = '',
+    this.description = '',
+    this.materiel = '',
+    this.sortie = false,
+    this.groupes = const [],
+    this.animateurs = const [],
+  });
+
+  factory Activite.fromJson(Json j) => Activite(
+        id: j['id'] as String,
+        session: (j['session'] ?? '') as String,
+        jour: DateTime.parse(j['jour'] as String),
+        creneau: (j['creneau'] ?? 'matin') as String,
+        heureDebut: j['heure_debut'] as String?,
+        heureFin: j['heure_fin'] as String?,
+        titre: (j['titre'] ?? '') as String,
+        lieu: (j['lieu'] ?? '') as String,
+        description: (j['description'] ?? '') as String,
+        materiel: (j['materiel'] ?? '') as String,
+        sortie: j['sortie'] == true,
+        groupes: ((j['groupes'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        animateurs: ((j['animateurs'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      );
+
+  Json toJson() => {
+        'session': session,
+        'jour': jourIso(jour),
+        'creneau': creneau,
+        'heure_debut': heureDebut,
+        'heure_fin': heureFin,
+        'titre': titre,
+        'lieu': lieu,
+        'description': description,
+        'materiel': materiel,
+        'sortie': sortie,
+        'groupes': groupes,
+        'animateurs': animateurs,
+      };
+
+  String get horaires {
+    final d = heureCourte(heureDebut), f = heureCourte(heureFin);
+    if (d.isEmpty && f.isEmpty) return '';
+    if (f.isEmpty) return 'à partir de $d';
+    if (d.isEmpty) return 'jusqu\'à $f';
+    return '$d – $f';
+  }
+
+  int get ordre => (creneau == 'journee' ? 0 : creneau == 'matin' ? 1 : 2) * 10000 + _minutes(heureDebut);
+  static int _minutes(String? t) => (t == null || t.length < 5) ? 0 : int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+}
+
+const creneaux = {'matin': 'Matin', 'apres_midi': 'Après-midi', 'journee': 'Journée entière'};
