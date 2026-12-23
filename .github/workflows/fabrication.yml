@@ -27,7 +27,7 @@ jobs:
 
   android:
     name: Android (.apk)
-    needs: verification
+    needs: [verification, notice]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,12 +38,16 @@ jobs:
       - run: bash tool/preparer_plateformes.sh
       - run: flutter build apk --release
       - run: cp build/app/outputs/flutter-apk/app-release.apk Centre-de-Loisirs-Android.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: android, path: Centre-de-Loisirs-Android.apk }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derniere-version
+          name: Dernière version
+          make_latest: true
+          files: Centre-de-Loisirs-Android.apk
 
   windows:
     name: Windows (.exe)
-    needs: verification
+    needs: [verification, notice]
     runs-on: windows-latest
     defaults: { run: { shell: bash } }
     steps:
@@ -54,12 +58,16 @@ jobs:
       - run: flutter build windows --release
       - shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath Centre-de-Loisirs-Windows.zip
-      - uses: actions/upload-artifact@v4
-        with: { name: windows, path: Centre-de-Loisirs-Windows.zip }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derniere-version
+          name: Dernière version
+          make_latest: true
+          files: Centre-de-Loisirs-Windows.zip
 
   macos:
     name: Mac (.app)
-    needs: verification
+    needs: [verification, notice]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,8 +76,12 @@ jobs:
       - run: bash tool/preparer_plateformes.sh
       - run: flutter build macos --release
       - run: ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/Centre de Loisirs.app" Centre-de-Loisirs-Mac.zip
-      - uses: actions/upload-artifact@v4
-        with: { name: macos, path: Centre-de-Loisirs-Mac.zip }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derniere-version
+          name: Dernière version
+          make_latest: true
+          files: Centre-de-Loisirs-Mac.zip
 
   web:
     name: Version web (iPhone)
@@ -88,24 +100,23 @@ jobs:
           publish_branch: gh-pages
           force_orphan: true
 
-  publication:
-    name: Publication des téléchargements
-    needs: [android, windows, macos]
+  notice:
+    name: Notice de téléchargement
+    needs: verification
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with: { path: telechargements, merge-multiple: true }
       - id: date
         run: echo "jour=$(TZ=Europe/Paris date '+%d/%m/%Y à %Hh%M')" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: derniere-version
-          name: "Dernière version (${{ steps.date.outputs.jour }})"
+          name: Dernière version
           make_latest: true
           body: |
+            Mise à jour du ${{ steps.date.outputs.jour }} — les fichiers apparaissent ici au fur et à mesure de leur fabrication (le Mac peut prendre plus de temps).
+
             **Télécharge la version de ton appareil :**
             - 🍎 **Mac** : `Centre-de-Loisirs-Mac.zip` → décompresse, glisse « Centre de Loisirs » dans Applications. Au premier lancement : Réglages système → Confidentialité et sécurité → « Ouvrir quand même ».
             - 🪟 **Windows** : `Centre-de-Loisirs-Windows.zip` → décompresse le dossier, lance `gestion_centre.exe`. Si Windows affiche « PC protégé » : Informations complémentaires → Exécuter quand même.
             - 🤖 **Android** : `Centre-de-Loisirs-Android.apk` → ouvre le fichier sur le téléphone et autorise l'installation.
             - 📱 **iPhone** : ouvre https://faazik11.github.io/gestion-centre/ dans Safari → Partager → « Sur l'écran d'accueil ».
-          files: telechargements/*
