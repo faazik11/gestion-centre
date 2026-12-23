@@ -33,14 +33,16 @@ jobs:
         with: { channel: stable, cache: true }
       - run: bash tool/preparer_plateformes.sh
       - name: Fabrication (avec nouvel essai si un serveur de téléchargement sature)
-        run: flutter build apk --release || (sleep 90 && flutter build apk --release) || (sleep 180 && flutter build apk --release)
-      - run: cp build/app/outputs/flutter-apk/app-release.apk Centre-de-Loisirs-Android.apk
+        run: flutter build apk --release --dart-define=BUILD_NUM=${{ github.run_number }} || (sleep 90 && flutter build apk --release --dart-define=BUILD_NUM=${{ github.run_number }}) || (sleep 180 && flutter build apk --release --dart-define=BUILD_NUM=${{ github.run_number }})
+      - run: cp build/app/outputs/flutter-apk/app-release.apk Centre-de-Loisirs-Android.apk && echo "${{ github.run_number }}" > version-android.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: derniere-version
           name: Dernière version
           make_latest: true
-          files: Centre-de-Loisirs-Android.apk
+          files: |
+            Centre-de-Loisirs-Android.apk
+            version-android.txt
 
   windows:
     name: Windows (.exe)
@@ -52,15 +54,19 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: bash tool/preparer_plateformes.sh
-      - run: flutter build windows --release
+      - run: flutter build windows --release --dart-define=BUILD_NUM=${{ github.run_number }}
       - shell: pwsh
-        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath Centre-de-Loisirs-Windows.zip
+        run: |
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath Centre-de-Loisirs-Windows.zip
+          Set-Content -Path version-windows.txt -Value "${{ github.run_number }}" -NoNewline
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: derniere-version
           name: Dernière version
           make_latest: true
-          files: Centre-de-Loisirs-Windows.zip
+          files: |
+            Centre-de-Loisirs-Windows.zip
+            version-windows.txt
 
   macos:
     name: Mac (.app)
@@ -71,14 +77,18 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: bash tool/preparer_plateformes.sh
-      - run: flutter build macos --release
-      - run: ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/Centre de Loisirs.app" Centre-de-Loisirs-Mac.zip
+      - run: flutter build macos --release --dart-define=BUILD_NUM=${{ github.run_number }}
+      - run: |
+          ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/Centre de Loisirs.app" Centre-de-Loisirs-Mac.zip
+          echo "${{ github.run_number }}" > version-mac.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: derniere-version
           name: Dernière version
           make_latest: true
-          files: Centre-de-Loisirs-Mac.zip
+          files: |
+            Centre-de-Loisirs-Mac.zip
+            version-mac.txt
 
   web:
     name: Version web (iPhone)
@@ -89,7 +99,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: bash tool/preparer_plateformes.sh
-      - run: flutter build web --release --base-href /gestion-centre/
+      - run: flutter build web --release --base-href /gestion-centre/ --dart-define=BUILD_NUM=${{ github.run_number }}
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

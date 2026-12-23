@@ -29,6 +29,8 @@ modifier("android/app/src/main/AndroidManifest.xml", android)
 
 # macOS : accès réseau dans le bac à sable + nom de l'appli
 def entitlements(s):
+    # Logiciel distribué hors App Store : pas de bac à sable, pour pouvoir se mettre à jour tout seul.
+    s = re.sub(r"(<key>com.apple.security.app-sandbox</key>\s*)<true/>", r"\1<false/>", s)
     if "com.apple.security.network.client" in s:
         return s
     return s.replace("<dict>", "<dict>\n\t<key>com.apple.security.network.client</key>\n\t<true/>", 1)

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../models.dart';
 import '../services/api.dart';
 import '../services/donnees.dart';
+import '../services/mise_a_jour.dart';
 import '../widgets/commun.dart';
 import 'appel.dart';
 import 'contacts.dart';
@@ -43,10 +45,62 @@ class _AccueilState extends State<Accueil> {
         if (_d.estAdmin) _Section('Réglages', Icons.settings_outlined, Icons.settings, (d) => EcranSessions(donnees: d)),
       ];
 
+  InfoMiseAJour? _maj;
+
   @override
   void initState() {
     super.initState();
     _d.charger();
+    _verifierMaj();
+  }
+
+  Future<void> _verifierMaj({bool manuel = false}) async {
+    if (!MiseAJour.disponible) {
+      if (manuel) afficherMessage(context, 'La version web est toujours à jour : recharge simplement la page.');
+      return;
+    }
+    final m = await MiseAJour.verifier();
+    if (!mounted) return;
+    setState(() => _maj = m);
+    if (manuel && m == null) afficherMessage(context, 'Le logiciel est à jour (version ${MiseAJour.numeroActuel}).');
+  }
+
+  Future<void> _installerMaj() async {
+    final m = _maj;
+    if (m == null) return;
+    final android = MiseAJour.plateforme == 'android';
+    final ok = await confirmer(
+      context,
+      'Mise à jour disponible',
+      'Version ${m.numero} du ${dateHeure(m.date)} (tu as la version ${MiseAJour.numeroActuel}).\n\n'
+          '${android ? 'Le fichier d\'installation va se télécharger : ouvre-le ensuite pour installer la mise à jour.' : 'Le logiciel va télécharger la mise à jour, se fermer puis se relancer tout seul.'}',
+      bouton: 'Mettre à jour',
+    );
+    if (!ok || !mounted) return;
+    final progression = ValueNotifier<double>(0);
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: const Text('Mise à jour en cours…'),
+        content: ValueListenableBuilder<double>(
+          valueListenable: progression,
+          builder: (_, v, __) => Column(mainAxisSize: MainAxisSize.min, children: [
+            LinearProgressIndicator(value: v > 0 ? v : null),
+            const SizedBox(height: 10),
+            Text(v > 0 ? 'Téléchargement : ${(v * 100).round()} %' : 'Préparation…'),
+          ]),
+        ),
+      ),
+    );
+    try {
+      await MiseAJour.installer(m, (v) => progression.value = v);
+      if (mounted) Navigator.of(context).pop(); // Android : le navigateur prend le relais
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      afficherErreur(context, e);
+    }
   }
 
   @override
@@ -165,14 +219,31 @@ class _AccueilState extends State<Accueil> {
               ),
         actions: [
           if (large) _choixSession(),
+          if (_maj != null)
+            IconButton(
+              tooltip: 'Mise à jour disponible',
+              onPressed: _installerMaj,
+              icon: const Badge(backgroundColor: Couleurs.corail, smallSize: 9, child: Icon(Icons.system_update_alt, color: Couleurs.soleil)),
+            ),
           IconButton(tooltip: 'Actualiser', icon: const Icon(Icons.refresh), onPressed: _d.charger),
           PopupMenuButton<String>(
             tooltip: 'Mon compte',
             icon: const Icon(Icons.account_circle),
-            onSelected: (v) { if (v == 'sortir') _deconnexion(); },
+            onSelected: (v) {
+              if (v == 'sortir') _deconnexion();
+              if (v == 'maj') _maj != null ? _installerMaj() : _verifierMaj(manuel: true);
+            },
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text('${Api.utilisateur?.email ?? ''}\n${_d.estAdmin ? 'Responsable' : 'Animateur'}')),
               const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'maj',
+                child: ListTile(
+                  leading: Icon(_maj != null ? Icons.system_update_alt : Icons.update),
+                  title: Text(_maj != null ? 'Installer la mise à jour' : 'Vérifier les mises à jour'),
+                  subtitle: Text(MiseAJour.numeroActuel > 0 ? 'Version ${MiseAJour.numeroActuel}' : 'Version de développement'),
+                ),
+              ),
               const PopupMenuItem(value: 'sortir', child: ListTile(leading: Icon(Icons.logout), title: Text('Se déconnecter'))),
             ],
           ),
