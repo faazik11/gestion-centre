@@ -101,7 +101,14 @@ class _AccueilState extends State<Accueil> {
     } catch (e) {
       if (!mounted) return;
       Navigator.of(context).pop();
-      afficherErreur(context, e);
+      showDialog(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('La mise à jour n\'a pas pu se faire'),
+          content: SelectableText('${messageErreur(e)}\n\nTu peux télécharger la nouvelle version à la main sur GitHub (Releases).'),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
     }
   }
 

@@ -11,11 +11,13 @@ import 'config.dart';
 import 'screens/accueil.dart';
 import 'screens/connexion.dart';
 import 'services/api.dart';
+import 'services/mise_a_jour.dart';
 import 'widgets/commun.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('fr_FR');
+  MiseAJour.nettoyer();
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   runApp(const AppliCentre());
 }

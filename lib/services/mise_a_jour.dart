@@ -74,35 +74,8 @@ class MiseAJour {
     await _telecharger(m.urlFichier, zip, progression);
 
     if (p == 'windows') {
-      final dossierAppli = File(Platform.resolvedExecutable).parent.path;
-      final exe = File(Platform.resolvedExecutable).uri.pathSegments.last;
-      String q(String v) => v.replaceAll("'", "''");
-      final script = File('${dossierTemp.path}\\installer.ps1');
-      final contenu = '''
-\$ErrorActionPreference = 'Continue'
-Start-Transcript -Path (Join-Path \$env:TEMP 'centre-loisirs-maj.log') -Force | Out-Null
-\$p = $pid
-while (Get-Process -Id \$p -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
-Start-Sleep -Milliseconds 700
-\$extrait = '${q(dossierTemp.path)}\\extrait'
-Expand-Archive -LiteralPath '${q(zip.path)}' -DestinationPath \$extrait -Force
-robocopy \$extrait '${q(dossierAppli)}' /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
-Start-Process -FilePath '${q('$dossierAppli\\$exe')}' -WorkingDirectory '${q(dossierAppli)}'
-Stop-Transcript | Out-Null
-''';
-      // UTF-8 avec BOM : sinon PowerShell lit mal les chemins accentués (« Téléchargements »…)
-      await script.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(contenu)]);
-      final racine = Platform.environment['SystemRoot'] ?? r'C:\Windows';
-      final powershell = File('$racine\\System32\\WindowsPowerShell\\v1.0\\powershell.exe').existsSync()
-          ? '$racine\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
-          : 'powershell';
-      await Process.start(
-        powershell,
-        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path],
-        mode: ProcessStartMode.detached,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      exit(0);
+      await _installerWindows(zip, dossierTemp);
+      return;
     }
 
     if (p == 'mac') {
@@ -127,6 +100,76 @@ open ${q(bundle)}
       await Process.start('/bin/bash', [script.path], mode: ProcessStartMode.detached);
       exit(0);
     }
+  }
+
+  /// Windows : on décompresse, on remplace les fichiers (un fichier en cours d'utilisation
+  /// peut être renommé, pas écrasé), puis on relance la nouvelle version.
+  static Future<void> _installerWindows(File zip, Directory dossierTemp) async {
+    final exe = File(Platform.resolvedExecutable);
+    final dossierAppli = exe.parent;
+    final extrait = Directory('${dossierTemp.path}\\extrait')..createSync(recursive: true);
+    final racine = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+
+    // 1. Décompression (tar.exe est inclus dans Windows 10 et 11 ; sinon PowerShell)
+    var ok = false;
+    final tar = '$racine\\System32\\tar.exe';
+    if (File(tar).existsSync()) {
+      final r = await Process.run(tar, ['-xf', zip.path, '-C', extrait.path]);
+      ok = r.exitCode == 0;
+    }
+    if (!ok) {
+      final r = await Process.run('$racine\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        "Expand-Archive -LiteralPath '${zip.path.replaceAll("'", "''")}' -DestinationPath '${extrait.path.replaceAll("'", "''")}' -Force",
+      ]);
+      ok = r.exitCode == 0;
+      if (!ok) throw Exception('Impossible de décompresser la mise à jour : ${r.stderr}');
+    }
+    final nouvelExe = File('${extrait.path}\\${exe.uri.pathSegments.last}');
+    if (!nouvelExe.existsSync()) throw Exception('Fichier de mise à jour incomplet.');
+
+    // 2. Remplacement des fichiers
+    final fichiers = extrait.listSync(recursive: true).whereType<File>();
+    for (final f in fichiers) {
+      final relatif = f.path.substring(extrait.path.length + 1);
+      final cible = File('${dossierAppli.path}\\$relatif');
+      cible.parent.createSync(recursive: true);
+      if (cible.existsSync()) {
+        try {
+          cible.deleteSync();
+        } catch (_) {
+          // fichier en cours d'utilisation (le logiciel lui-même) : on le met de côté
+          final ancien = File('${cible.path}.ancien');
+          try {
+            if (ancien.existsSync()) ancien.deleteSync();
+            cible.renameSync(ancien.path);
+          } catch (_) {
+            cible.renameSync('${cible.path}.${DateTime.now().millisecondsSinceEpoch}.ancien');
+          }
+        }
+      }
+      f.copySync(cible.path);
+    }
+
+    // 3. Relance
+    await Process.start(exe.path, const [], workingDirectory: dossierAppli.path, mode: ProcessStartMode.detached);
+    exit(0);
+  }
+
+  /// Supprime les fichiers « .ancien » laissés par une mise à jour (appelé au démarrage).
+  static void nettoyer() {
+    if (kIsWeb || !Platform.isWindows) return;
+    try {
+      final dossier = File(Platform.resolvedExecutable).parent;
+      for (final f in dossier.listSync(recursive: true).whereType<File>()) {
+        if (f.path.endsWith('.ancien')) {
+          try {
+            f.deleteSync();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
   }
 
   static Future<void> _telecharger(String url, File destination, void Function(double) progression) async {
