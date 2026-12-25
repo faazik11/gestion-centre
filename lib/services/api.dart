@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart' hide Presence;
 
@@ -150,6 +151,61 @@ class Api {
   }
 
   static Future<void> supprimerActivite(String id) => _db.from('centre_activites').delete().eq('id', id);
+
+  // ------------------------------------------------------------ Comptabilité (responsables)
+  static const bucketCompta = 'centre-compta';
+
+  static Future<List<CategorieCompta>> categoriesCompta() async {
+    final rows = await _db.from('centre_compta_categories').select().eq('actif', true).order('ordre');
+    return rows.map<CategorieCompta>((r) => CategorieCompta.fromJson(r)).toList();
+  }
+
+  static Future<List<OperationCompta>> operationsCompta() async {
+    final tout = <OperationCompta>[];
+    const page = 1000;
+    for (var debut = 0;; debut += page) {
+      final rows = await _db.from('centre_compta_operations').select().order('date').order('ligne_source').order('created_at').range(debut, debut + page - 1);
+      tout.addAll(rows.map<OperationCompta>((r) => OperationCompta.fromJson(r)));
+      if (rows.length < page) break;
+    }
+    return tout;
+  }
+
+  static Future<OperationCompta> enregistrerOperation(OperationCompta o) async {
+    final r = o.id.isEmpty
+        ? await _db.from('centre_compta_operations').insert({...o.toJson(), 'origine': 'saisie'}).select().single()
+        : await _db.from('centre_compta_operations').update(o.toJson()).eq('id', o.id).select().single();
+    return OperationCompta.fromJson(r);
+  }
+
+  static Future<void> supprimerOperation(OperationCompta o) async {
+    if (o.justificatifs.isNotEmpty) {
+      await _db.storage.from(bucketCompta).remove(o.justificatifs.map((j) => j.chemin).toList());
+    }
+    await _db.from('centre_compta_operations').delete().eq('id', o.id);
+  }
+
+  static Future<Justificatif> envoyerJustificatif(String operationId, Uint8List octets, String nom) async {
+    final ext = nom.contains('.') ? nom.split('.').last.toLowerCase() : 'jpg';
+    final type = switch (ext) { 'pdf' => 'application/pdf', 'png' => 'image/png', 'webp' => 'image/webp', 'heic' => 'image/heic', 'heif' => 'image/heif', _ => 'image/jpeg' };
+    final propre = nom.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '_');
+    final chemin = '$operationId/${DateTime.now().millisecondsSinceEpoch}-$propre';
+    await _db.storage.from(bucketCompta).uploadBinary(chemin, octets, fileOptions: FileOptions(contentType: type));
+    return Justificatif(chemin, nom);
+  }
+
+  static Future<void> supprimerJustificatif(String chemin) => _db.storage.from(bucketCompta).remove([chemin]);
+
+  static Future<String> lienJustificatif(String chemin) => _db.storage.from(bucketCompta).createSignedUrl(chemin, 300);
+
+  static Future<ReglagesCompta> reglagesCompta() async {
+    final r = await _db.from('centre_config').select('v').eq('k', 'compta').maybeSingle();
+    if (r == null) return ReglagesCompta(dateOuverture: DateTime(2025, 1, 1), banque: 0, caisse: 0);
+    return ReglagesCompta.fromJson(Map<String, dynamic>.from(jsonDecode(r['v'].toString()) as Map));
+  }
+
+  static Future<void> enregistrerReglagesCompta(ReglagesCompta r) =>
+      _db.from('centre_config').upsert({'k': 'compta', 'v': jsonEncode(r.toJson())});
 
   // ------------------------------------------------------------ Groupes
   static Future<List<Groupe>> groupes() async {

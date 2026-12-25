@@ -381,3 +381,128 @@ class Activite {
 }
 
 const creneaux = {'matin': 'Matin', 'apres_midi': 'Après-midi', 'journee': 'Journée entière'};
+
+// ---------------------------------------------------------------- Comptabilité
+class CategorieCompta {
+  final int id;
+  final int compte;
+  final String libelle;
+  final String type; // depense | recette
+  final int ordre;
+  CategorieCompta({required this.id, required this.compte, required this.libelle, required this.type, required this.ordre});
+  factory CategorieCompta.fromJson(Json j) => CategorieCompta(
+        id: (j['id'] as num).toInt(),
+        compte: (j['compte'] as num).toInt(),
+        libelle: (j['libelle'] ?? '') as String,
+        type: (j['type'] ?? 'depense') as String,
+        ordre: (j['ordre'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class Justificatif {
+  final String chemin;
+  final String nom;
+  Justificatif(this.chemin, this.nom);
+  Json toJson() => {'chemin': chemin, 'nom': nom};
+}
+
+class OperationCompta {
+  String id;
+  DateTime date;
+  String type; // depense | recette | transfert
+  int? categorieId;
+  String tresorerie; // banque | caisse (source pour un transfert)
+  String? vers; // destination d'un transfert
+  String moyen;
+  String libelle;
+  double montant;
+  String? session;
+  List<Justificatif> justificatifs;
+  bool aRegulariser;
+  String motif;
+  String origine;
+
+  OperationCompta({
+    this.id = '',
+    required this.date,
+    required this.type,
+    this.categorieId,
+    this.tresorerie = 'banque',
+    this.vers,
+    this.moyen = '',
+    this.libelle = '',
+    required this.montant,
+    this.session,
+    List<Justificatif>? justificatifs,
+    this.aRegulariser = false,
+    this.motif = '',
+    this.origine = 'saisie',
+  }) : justificatifs = justificatifs ?? [];
+
+  factory OperationCompta.fromJson(Json j) => OperationCompta(
+        id: j['id'] as String,
+        date: DateTime.parse(j['date'] as String),
+        type: j['type'] as String,
+        categorieId: (j['categorie_id'] as num?)?.toInt(),
+        tresorerie: (j['tresorerie'] ?? 'banque') as String,
+        vers: j['vers'] as String?,
+        moyen: (j['moyen'] ?? '') as String,
+        libelle: (j['libelle'] ?? '') as String,
+        montant: (j['montant'] as num).toDouble(),
+        session: j['session'] as String?,
+        justificatifs: ((j['justificatifs'] as List?) ?? const [])
+            .map((e) => Justificatif((e as Map)['chemin'].toString(), (e['nom'] ?? '').toString()))
+            .toList(),
+        aRegulariser: j['a_regulariser'] == true,
+        motif: (j['motif'] ?? '') as String,
+        origine: (j['origine'] ?? 'saisie') as String,
+      );
+
+  Json toJson() => {
+        'date': jourIso(date),
+        'type': type,
+        'categorie_id': type == 'transfert' ? null : categorieId,
+        'tresorerie': tresorerie,
+        'vers': type == 'transfert' ? vers : null,
+        'moyen': moyen,
+        'libelle': libelle,
+        'montant': montant,
+        'session': session,
+        'justificatifs': justificatifs.map((e) => e.toJson()).toList(),
+        'a_regulariser': aRegulariser,
+        'motif': motif,
+      };
+
+  /// Effet sur un compte de trésorerie (+ entrée, − sortie).
+  double effetSur(String compte) {
+    if (type == 'transfert') {
+      if (tresorerie == compte) return -montant;
+      if (vers == compte) return montant;
+      return 0;
+    }
+    if (tresorerie != compte) return 0;
+    return type == 'recette' ? montant : -montant;
+  }
+}
+
+const moyensCompta = {
+  'cb': 'Carte bancaire',
+  'virement': 'Virement',
+  'cheque': 'Chèque',
+  'especes': 'Espèces',
+  'prelevement': 'Prélèvement',
+  '': 'Non précisé',
+};
+
+class ReglagesCompta {
+  DateTime dateOuverture;
+  double banque;
+  double caisse;
+  ReglagesCompta({required this.dateOuverture, required this.banque, required this.caisse});
+  factory ReglagesCompta.fromJson(Json j) => ReglagesCompta(
+        dateOuverture: DateTime.tryParse((j['date_ouverture'] ?? '').toString()) ?? DateTime(2025, 1, 1),
+        banque: (j['banque'] as num?)?.toDouble() ?? 0,
+        caisse: (j['caisse'] as num?)?.toDouble() ?? 0,
+      );
+  Json toJson() => {'date_ouverture': jourIso(dateOuverture), 'banque': banque, 'caisse': caisse};
+}

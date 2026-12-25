@@ -15,6 +15,8 @@ dependencies:
   intl: any
   url_launcher: ^6.3.0
   http: ^1.2.0
+  file_picker: ">=8.0.0 <11.0.0"
+  image_picker: ^1.1.2
   pdf: ^3.11.0
   printing: ^5.13.0
 
