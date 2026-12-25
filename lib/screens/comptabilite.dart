@@ -37,6 +37,10 @@ class _EcranComptabiliteState extends State<EcranComptabilite> {
   String _filtreType = '';
   int? _filtreCategorie;
   bool _sansJustificatif = false;
+  int _page = 0;
+  int _parPage = 25;
+  String _tri = 'date'; // date | montant
+  bool _desc = true;
 
   @override
   void initState() {
@@ -262,28 +266,14 @@ class _EcranComptabiliteState extends State<EcranComptabilite> {
       final c = _cat(o.categorieId);
       return o.libelle.toLowerCase().contains(q) || (c?.libelle.toLowerCase().contains(q) ?? false) || o.montant.toStringAsFixed(2).contains(q.replaceAll(',', '.'));
     }).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
-
-    // Regroupement par mois
-    final widgets = <Widget>[];
-    String? moisCourant;
-    for (final o in liste.take(600)) {
-      final m = _mois.format(o.date);
-      if (m != moisCourant) {
-        moisCourant = m;
-        final duMois = liste.where((x) => x.date.year == o.date.year && x.date.month == o.date.month);
-        final rec = duMois.where((x) => x.type == 'recette').fold(0.0, (t, x) => t + x.montant);
-        final dep = duMois.where((x) => x.type == 'depense').fold(0.0, (t, x) => t + x.montant);
-        widgets.add(Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-          child: Row(children: [
-            Expanded(child: Text(m[0].toUpperCase() + m.substring(1), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
-            Text('+${euros2(rec)}  −${euros2(dep)}', style: const TextStyle(color: Couleurs.gris, fontWeight: FontWeight.w700, fontSize: 12.5)),
-          ]),
-        ));
-      }
-      widgets.add(Padding(padding: const EdgeInsets.only(bottom: 6), child: _ligne(o)));
-    }
+      ..sort((a, b) {
+        final r = _tri == 'montant' ? a.montant.compareTo(b.montant) : a.date.compareTo(b.date);
+        return _desc ? -r : r;
+      });
+    final nbPages = liste.isEmpty ? 1 : ((liste.length - 1) ~/ _parPage) + 1;
+    final page = _page.clamp(0, nbPages - 1);
+    final visibles = liste.skip(page * _parPage).take(_parPage).toList();
+    final large = MediaQuery.sizeOf(context).width >= 900;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (regulariser)
@@ -303,12 +293,12 @@ class _EcranComptabiliteState extends State<EcranComptabilite> {
           width: 280,
           child: TextField(
             decoration: const InputDecoration(hintText: 'Rechercher (libellé, montant…)', prefixIcon: Icon(Icons.search), isDense: true),
-            onChanged: (v) => setState(() => _recherche = v),
+            onChanged: (v) => setState(() { _recherche = v; _page = 0; }),
           ),
         ),
         for (final e in {'': 'Tout', 'depense': 'Dépenses', 'recette': 'Recettes', 'transfert': 'Banque ⇄ caisse'}.entries)
-          ChoiceChip(label: Text(e.value), selected: _filtreType == e.key, onSelected: (_) => setState(() => _filtreType = e.key)),
-        FilterChip(label: const Text('Sans justificatif'), selected: _sansJustificatif, onSelected: (v) => setState(() => _sansJustificatif = v)),
+          ChoiceChip(label: Text(e.value), selected: _filtreType == e.key, onSelected: (_) => setState(() { _filtreType = e.key; _page = 0; })),
+        FilterChip(label: const Text('Sans justificatif'), selected: _sansJustificatif, onSelected: (v) => setState(() { _sansJustificatif = v; _page = 0; })),
         SizedBox(
           width: 260,
           child: DropdownButtonFormField<int?>(
@@ -319,15 +309,189 @@ class _EcranComptabiliteState extends State<EcranComptabilite> {
               const DropdownMenuItem<int?>(value: null, child: Text('Toutes les catégories')),
               for (final c in _categories) DropdownMenuItem<int?>(value: c.id, child: Text(c.libelle, overflow: TextOverflow.ellipsis)),
             ],
-            onChanged: (v) => setState(() => _filtreCategorie = v),
+            onChanged: (v) => setState(() { _filtreCategorie = v; _page = 0; }),
           ),
         ),
       ]),
-      const SizedBox(height: 4),
-      if (liste.isEmpty && !regulariser) const MessageCentre(icone: Icons.receipt_long_outlined, texte: 'Aucune opération.'),
-      ...widgets,
-      if (liste.length > 600) const Padding(padding: EdgeInsets.all(12), child: Text('Affiche les 600 plus récentes : affine la recherche pour voir les autres.', textAlign: TextAlign.center, style: TextStyle(color: Couleurs.gris))),
+      const SizedBox(height: 10),
+      if (liste.isEmpty && !regulariser)
+        const MessageCentre(icone: Icons.receipt_long_outlined, texte: 'Aucune opération.')
+      else if (liste.isNotEmpty) ...[
+        _resumeFiltre(liste),
+        const SizedBox(height: 8),
+        if (large) _tableau(visibles) else ...[for (final o in visibles) Padding(padding: const EdgeInsets.only(bottom: 6), child: _ligne(o))],
+        const SizedBox(height: 10),
+        _pagination(liste.length, page, nbPages),
+      ],
     ]);
+  }
+
+  Widget _resumeFiltre(List<OperationCompta> liste) {
+    final rec = liste.where((o) => o.type == 'recette').fold(0.0, (t, o) => t + o.montant);
+    final dep = liste.where((o) => o.type == 'depense').fold(0.0, (t, o) => t + o.montant);
+    return Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Text('${liste.length} opération${liste.length > 1 ? 's' : ''}', style: const TextStyle(fontWeight: FontWeight.w900)),
+      Text('Recettes ${euros2(rec)}', style: const TextStyle(color: Color(0xFF18715F), fontWeight: FontWeight.w700)),
+      Text('Dépenses ${euros2(dep)}', style: const TextStyle(color: Color(0xFFB5462C), fontWeight: FontWeight.w700)),
+      if (MediaQuery.sizeOf(context).width < 900)
+        DropdownButton<String>(
+          value: '$_tri-$_desc',
+          underline: const SizedBox(),
+          items: const [
+            DropdownMenuItem(value: 'date-true', child: Text('Plus récentes d\'abord')),
+            DropdownMenuItem(value: 'date-false', child: Text('Plus anciennes d\'abord')),
+            DropdownMenuItem(value: 'montant-true', child: Text('Montant décroissant')),
+            DropdownMenuItem(value: 'montant-false', child: Text('Montant croissant')),
+          ],
+          onChanged: (v) {
+            if (v == null) return;
+            final p = v.split('-');
+            setState(() { _tri = p[0]; _desc = p[1] == 'true'; _page = 0; });
+          },
+        ),
+    ]);
+  }
+
+  Widget _entete(String texte, {int flex = 1, String? tri, bool droite = false}) {
+    final actif = tri != null && _tri == tri;
+    final contenu = Row(mainAxisSize: MainAxisSize.min, children: [
+      Text(texte, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5, color: actif ? Couleurs.encre : Couleurs.gris)),
+      if (actif) Icon(_desc ? Icons.arrow_downward : Icons.arrow_upward, size: 14),
+    ]);
+    return Expanded(
+      flex: flex,
+      child: Align(
+        alignment: droite ? Alignment.centerRight : Alignment.centerLeft,
+        child: tri == null
+            ? contenu
+            : InkWell(
+                onTap: () => setState(() {
+                  if (_tri == tri) {
+                    _desc = !_desc;
+                  } else {
+                    _tri = tri;
+                    _desc = true;
+                  }
+                  _page = 0;
+                }),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: contenu),
+              ),
+      ),
+    );
+  }
+
+  Widget _tableau(List<OperationCompta> ops) {
+    const gris = TextStyle(color: Couleurs.gris, fontSize: 13);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        Container(
+          color: Couleurs.ligne.withValues(alpha: 0.5),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(children: [
+            _entete('Date', flex: 3, tri: 'date'),
+            _entete('Catégorie', flex: 6),
+            _entete('Libellé', flex: 7),
+            _entete('Paiement', flex: 3),
+            _entete('Compte', flex: 2),
+            const SizedBox(width: 30),
+            _entete('Montant', flex: 3, tri: 'montant', droite: true),
+          ]),
+        ),
+        for (var k = 0; k < ops.length; k++) _ligneTableau(ops[k], k.isOdd, gris),
+      ]),
+    );
+  }
+
+  Widget _ligneTableau(OperationCompta o, bool impair, TextStyle gris) {
+    final c = _cat(o.categorieId);
+    final couleur = o.type == 'recette' ? const Color(0xFF18715F) : o.type == 'depense' ? const Color(0xFFB5462C) : Couleurs.gris;
+    final signe = o.type == 'recette' ? '+' : o.type == 'depense' ? '−' : '⇄';
+    final categorie = o.type == 'transfert'
+        ? (o.vers == 'banque' ? 'Dépôt d\'espèces' : 'Retrait d\'espèces')
+        : (c?.libelle ?? 'À préciser');
+    return Material(
+      color: impair ? Couleurs.ligne.withValues(alpha: 0.18) : Colors.transparent,
+      child: InkWell(
+        onTap: () => _editer(o: o),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          child: Row(children: [
+            Expanded(flex: 3, child: Text(_dateCourte.format(o.date), style: const TextStyle(fontWeight: FontWeight.w700))),
+            Expanded(
+              flex: 6,
+              child: Row(children: [
+                if (o.aRegulariser)
+                  Tooltip(message: o.motif.isEmpty ? 'À régulariser' : o.motif, child: const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.warning_amber_rounded, size: 16, color: Color(0xFFD08A1E)))),
+                Expanded(
+                  child: Text(categorie,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700, color: c == null && o.type != 'transfert' ? Couleurs.erreur : Couleurs.encre)),
+                ),
+              ]),
+            ),
+            Expanded(flex: 7, child: Text(o.libelle, maxLines: 1, overflow: TextOverflow.ellipsis, style: gris)),
+            Expanded(flex: 3, child: Text(o.moyen.isEmpty ? '' : (moyensCompta[o.moyen] ?? o.moyen), maxLines: 1, overflow: TextOverflow.ellipsis, style: gris)),
+            Expanded(flex: 2, child: Text(o.type == 'transfert' ? '' : (o.tresorerie == 'caisse' ? 'Caisse' : 'Banque'), style: gris)),
+            SizedBox(
+              width: 30,
+              child: o.justificatifs.isEmpty ? null : Tooltip(message: '${o.justificatifs.length} justificatif(s)', child: const Icon(Icons.attach_file, size: 16, color: Couleurs.gris)),
+            ),
+            Expanded(
+              flex: 3,
+              child: Text('$signe ${euros2(o.montant)}', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w900, color: couleur)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _pagination(int total, int page, int nbPages) {
+    final debut = page * _parPage + 1;
+    final fin = (debut + _parPage - 1).clamp(1, total);
+    // Numéros affichés : première, dernière, et 2 autour de la page courante
+    final numeros = <int>{0, nbPages - 1};
+    for (var k = page - 2; k <= page + 2; k++) {
+      if (k >= 0 && k < nbPages) numeros.add(k);
+    }
+    final tries = numeros.toList()..sort();
+    final boutons = <Widget>[];
+    int? precedent;
+    for (final n in tries) {
+      if (precedent != null && n - precedent > 1) boutons.add(const Padding(padding: EdgeInsets.symmetric(horizontal: 2), child: Text('…')));
+      boutons.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: n == page
+            ? FilledButton(onPressed: null, style: FilledButton.styleFrom(minimumSize: const Size(40, 38), padding: EdgeInsets.zero, disabledBackgroundColor: Couleurs.encre, disabledForegroundColor: Colors.white), child: Text('${n + 1}'))
+            : OutlinedButton(onPressed: () => setState(() => _page = n), style: OutlinedButton.styleFrom(minimumSize: const Size(40, 38), padding: EdgeInsets.zero), child: Text('${n + 1}')),
+      ));
+      precedent = n;
+    }
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        Text('$debut–$fin sur $total', style: const TextStyle(color: Couleurs.gris, fontWeight: FontWeight.w700)),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(tooltip: 'Page précédente', onPressed: page > 0 ? () => setState(() => _page = page - 1) : null, icon: const Icon(Icons.chevron_left)),
+          ...boutons,
+          IconButton(tooltip: 'Page suivante', onPressed: page < nbPages - 1 ? () => setState(() => _page = page + 1) : null, icon: const Icon(Icons.chevron_right)),
+        ]),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Par page ', style: TextStyle(color: Couleurs.gris)),
+          DropdownButton<int>(
+            value: _parPage,
+            underline: const SizedBox(),
+            items: const [DropdownMenuItem(value: 25, child: Text('25')), DropdownMenuItem(value: 50, child: Text('50')), DropdownMenuItem(value: 100, child: Text('100'))],
+            onChanged: (v) => setState(() { _parPage = v ?? 25; _page = 0; }),
+          ),
+        ]),
+      ],
+    );
   }
 
   Widget _bilan() {
@@ -450,8 +614,8 @@ class _EcranComptabiliteState extends State<EcranComptabilite> {
           ]),
           const SizedBox(height: 12),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final a in _annees) ChoiceChip(label: Text('$a'), selected: _annee == a, onSelected: (_) => setState(() => _annee = a)),
-            ChoiceChip(label: const Text('Tout'), selected: _annee == null, onSelected: (_) => setState(() => _annee = null)),
+            for (final a in _annees) ChoiceChip(label: Text('$a'), selected: _annee == a, onSelected: (_) => setState(() { _annee = a; _page = 0; })),
+            ChoiceChip(label: const Text('Tout'), selected: _annee == null, onSelected: (_) => setState(() { _annee = null; _page = 0; })),
           ]),
           const SizedBox(height: 12),
           _indicateurs(),
@@ -463,7 +627,7 @@ class _EcranComptabiliteState extends State<EcranComptabilite> {
               const ButtonSegment(value: 'bilan', icon: Icon(Icons.pie_chart_outline), label: Text('Bilan')),
             ],
             selected: {_vue},
-            onSelectionChanged: (v) => setState(() => _vue = v.first),
+            onSelectionChanged: (v) => setState(() { _vue = v.first; _page = 0; }),
           ),
           const SizedBox(height: 12),
           if (_vue == 'bilan') _bilan() else _listeOperations(regulariser: _vue == 'regulariser'),
