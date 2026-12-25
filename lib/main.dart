@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -25,6 +27,7 @@ class AppliCentre extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Gestion Centre de Loisirs',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const _DefilementSouris(),
         theme: themeCentre(),
         locale: const Locale('fr', 'FR'),
         supportedLocales: const [Locale('fr', 'FR')],
@@ -92,4 +95,11 @@ class _PortailState extends State<Portail> {
     if (_role == null || Api.utilisateur == null) return EcranConnexion(message: _message);
     return Accueil(role: _role!);
   }
+}
+
+/// Permet de faire défiler à la souris (cliquer-glisser) les rangées horizontales sur ordinateur.
+class _DefilementSouris extends MaterialScrollBehavior {
+  const _DefilementSouris();
+  @override
+  Set<PointerDeviceKind> get dragDevices => {...super.dragDevices, PointerDeviceKind.mouse, PointerDeviceKind.trackpad};
 }

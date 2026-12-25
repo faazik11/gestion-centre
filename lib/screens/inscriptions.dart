@@ -44,32 +44,6 @@ class _EcranInscriptionsState extends State<EcranInscriptions> {
     }
   }
 
-  Widget _stats() {
-    final l = d.inscriptionsSession;
-    Widget stat(String n, String t, Color c) => Expanded(
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(n, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: c)),
-                Text(t, style: const TextStyle(fontSize: 12, color: Couleurs.gris, fontWeight: FontWeight.w700)),
-              ]),
-            ),
-          ),
-        );
-    return Row(children: [
-      stat('${l.length}', 'Inscrits', Couleurs.encre),
-      const SizedBox(width: 8),
-      stat('${l.where((i) => i.statut == 'valide').length}', 'Validés', Couleurs.menthe),
-      const SizedBox(width: 8),
-      if (d.estAdmin) ...[
-        stat('${l.where((i) => i.paye).length}', 'Payés', Couleurs.encre),
-        const SizedBox(width: 8),
-      ],
-      stat('${l.where((i) => i.alerteSante).length}', 'Santé ⚠️', Couleurs.corail),
-    ]);
-  }
-
   void _copier(List<Inscription> liste) {
     final champs = d.etapes.expand((e) => e.champs).where((c) => !['file', 'signature', 'info', 'consent'].contains(c.type)).toList();
     copierTableau(
@@ -101,20 +75,14 @@ class _EcranInscriptionsState extends State<EcranInscriptions> {
       'sante': 'Santé ⚠️',
       'refuse': 'Refusés',
     };
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (final e in options.entries)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              label: Text(e.value),
-              selected: _filtre == e.key,
-              onSelected: (_) => setState(() => _filtre = e.key),
-            ),
-          ),
-      ]),
-    );
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final e in options.entries)
+        ChoiceChip(
+          label: Text(e.value),
+          selected: _filtre == e.key,
+          onSelected: (_) => setState(() => _filtre = e.key),
+        ),
+    ]);
   }
 
   Widget _ligne(Inscription i, bool large) {
@@ -170,8 +138,6 @@ class _EcranInscriptionsState extends State<EcranInscriptions> {
             child: ListView(
               padding: const EdgeInsets.all(14),
               children: [
-                _stats(),
-                const SizedBox(height: 12),
                 Row(children: [
                   Expanded(
                     child: TextField(
