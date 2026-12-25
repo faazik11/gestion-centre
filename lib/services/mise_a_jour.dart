@@ -75,21 +75,33 @@ class MiseAJour {
 
     if (p == 'windows') {
       final dossierAppli = File(Platform.resolvedExecutable).parent.path;
+      final exe = File(Platform.resolvedExecutable).uri.pathSegments.last;
+      String q(String v) => v.replaceAll("'", "''");
       final script = File('${dossierTemp.path}\\installer.ps1');
-      String q(String s) => s.replaceAll("'", "''");
-      await script.writeAsString('''
-Wait-Process -Id $pid -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 500
-\$extrait = Join-Path '${q(dossierTemp.path)}' 'extrait'
-Expand-Archive -Path '${q(zip.path)}' -DestinationPath \$extrait -Force
-Copy-Item -Path (Join-Path \$extrait '*') -Destination '${q(dossierAppli)}' -Recurse -Force
-Start-Process -FilePath '${q('$dossierAppli\\gestion_centre.exe')}'
-''');
+      final contenu = '''
+\$ErrorActionPreference = 'Continue'
+Start-Transcript -Path (Join-Path \$env:TEMP 'centre-loisirs-maj.log') -Force | Out-Null
+\$p = $pid
+while (Get-Process -Id \$p -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
+Start-Sleep -Milliseconds 700
+\$extrait = '${q(dossierTemp.path)}\\extrait'
+Expand-Archive -LiteralPath '${q(zip.path)}' -DestinationPath \$extrait -Force
+robocopy \$extrait '${q(dossierAppli)}' /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+Start-Process -FilePath '${q('$dossierAppli\\$exe')}' -WorkingDirectory '${q(dossierAppli)}'
+Stop-Transcript | Out-Null
+''';
+      // UTF-8 avec BOM : sinon PowerShell lit mal les chemins accentués (« Téléchargements »…)
+      await script.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(contenu)]);
+      final racine = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+      final powershell = File('$racine\\System32\\WindowsPowerShell\\v1.0\\powershell.exe').existsSync()
+          ? '$racine\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+          : 'powershell';
       await Process.start(
-        'powershell',
+        powershell,
         ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path],
         mode: ProcessStartMode.detached,
       );
+      await Future<void>.delayed(const Duration(milliseconds: 400));
       exit(0);
     }
 
